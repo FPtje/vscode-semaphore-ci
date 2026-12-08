@@ -1,11 +1,11 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import fse = require('fs-extra');
-
+import * as fse from 'fs-extra';
+import * as envPaths from 'env-paths-ts';
 
 let apiKey: string | undefined;
 
-/** Get the API key, returns null if it's not set */
+/** Get the API key, returns undefined if it's not set */
 export async function getApiKey(): Promise<string | undefined> {
     if (apiKey && apiKey !== "") {
         markApiKeySet(true);
@@ -20,13 +20,21 @@ export async function getApiKey(): Promise<string | undefined> {
         return;
     }
 
-    const configContents = await fse.readFile(keyPath, { encoding: "utf-8" });
     try {
+        const configContents = await fse.readFile(keyPath, { encoding: "utf-8" });
         const key = JSON.parse(configContents).apiKey;
+
+        if (typeof key !== "string" || key === "") {
+            markApiKeySet(false);
+            return;
+        }
+
         apiKey = key;
         markApiKeySet(true);
         return apiKey;
     } catch (error) {
+        // The config file could not be read or parsed. Treat this the same as
+        // if the key was not set at all.
         markApiKeySet(false);
         return;
     }
@@ -37,15 +45,14 @@ export async function setApiKey(key: string | undefined) {
     apiKey = key;
     const keyPath = await secretConfigPath();
 
-    // Remove the file when unset
-    if (key === '' || !key) {
+    // Remove the file when unset. Note that this also has to return early:
+    // writing the file below would store the empty key again.
+    if (!key) {
         markApiKeySet(false);
-        const stat = await fse.stat(keyPath);
-        if (!stat.isFile) {
-            return;
+        if (await fse.pathExists(keyPath)) {
+            await fse.remove(keyPath);
         }
-
-        fse.rm(keyPath);
+        return;
     }
 
     markApiKeySet(true);
@@ -65,7 +72,7 @@ function markApiKeySet(set: boolean) {
 
 /** Whether the API key is set */
 export async function isApiKeySet(): Promise<boolean> {
-    let apiKey = await getApiKey();
+    const apiKey = await getApiKey();
     return !!apiKey;
 }
 
@@ -76,7 +83,6 @@ export function markApiKeyIncorrect(incorrect: boolean) {
 
 /** Returns the location where the API key will be stored */
 async function secretConfigPath(): Promise<string> {
-    const envPaths = require('env-paths-ts');
     const homeDir = envPaths.default('semaphore-ci', { suffix: 'vscode' }).data;
     // Make sure the directory exists
     await fse.ensureDir(homeDir);
