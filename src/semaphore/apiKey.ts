@@ -45,8 +45,7 @@ export async function setApiKey(key: string | undefined) {
     apiKey = key;
     const keyPath = await secretConfigPath();
 
-    // Remove the file when unset. Note that this also has to return early:
-    // writing the file below would store the empty key again.
+    // Remove the key file when unset.
     if (!key) {
         markApiKeySet(false);
         if (await fse.pathExists(keyPath)) {
