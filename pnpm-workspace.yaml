@@ -12,3 +12,16 @@ nodeLinker: hoisted
 allowBuilds:
   '@vscode/vsce-sign': true # copies the platform signing binary into place (vsce)
   esbuild: true # verifies the platform binary is executable
+
+# Force patched versions of vulnerable transitive dev dependencies. mocha and
+# @vscode/vsce are up to date but still pin glob@^13 and minimatch@^10, and no
+# patched 13.x/10.x release exists, so override the edges to patched majors:
+#   glob <= 14.0.5       GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c (fixed 14.0.6)
+#   minimatch <= 11.0.7  GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 (fixed 11.0.8)
+# The consumers only use APIs that survived the major bumps: mocha uses
+# `new Glob(...).patterns` + `pattern.globString()` (watch mode) and the
+# `{ minimatch }` named export; vsce uses `minimatch(f, pattern, { dot: true })`.
+overrides:
+  'mocha>glob': 14.0.9
+  'mocha>minimatch': 11.0.12
+  '@vscode/vsce>minimatch': 11.0.12
