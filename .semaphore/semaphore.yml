@@ -7,15 +7,21 @@ agent:
 blocks:
   - name: Build
     task:
+      env_vars:
+        - name: PNPM_HOME
+          value: /home/semaphore/.local/share/pnpm
       prologue:
         commands:
           - sem-version node 22
+          - export PATH="$PNPM_HOME/bin:$PATH"
+          - curl -fsSL https://get.pnpm.io/ -o /tmp/pnpm-install.sh || curl -fsSL https://github.com/pnpm/get.pnpm.io/releases/latest/download/install.sh -o /tmp/pnpm-install.sh
+          - sh /tmp/pnpm-install.sh
       jobs:
         - name: Compile and bundle
           commands:
             - checkout
-            - npm ci
-            - npm run compile
-            - npm run lint
-            - npm run esbuild
-            - npm run test
+            - pnpm install --frozen-lockfile
+            - pnpm run compile
+            - pnpm run lint
+            - pnpm run esbuild
+            - pnpm run test

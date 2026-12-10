@@ -11,7 +11,7 @@
     in
     {
       devShell = forAllSystems (system: with nixpkgs.legacyPackages.${system}; mkShell {
-        buildInputs = [nodejs];
+        buildInputs = [nodejs pnpm];
       });
     };
 }

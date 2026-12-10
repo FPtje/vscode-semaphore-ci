@@ -1,0 +1,19 @@
+# pnpm settings live here since pnpm v11 (see https://pnpm.io/settings).
+# No `packages` field: this is a single-package repo, so only the root package is included.
+
+# Use the flat, npm-style node_modules layout. vsce (extension packaging) enumerates
+# production dependencies via `npm list --production`, which cannot prune devDependencies
+# from pnpm's default symlinked/virtual-store layout, and would bundle eslint, typescript,
+# etc. into the .vsix. vsce supports npm and yarn layouts only.
+nodeLinker: hoisted
+
+# Force a patched serialize-javascript version (security override, was npm's "overrides" field).
+overrides:
+  serialize-javascript: ^7.0.5
+
+# Dependency packages that are allowed to run install/build scripts.
+# Everything else is blocked (strictDepBuilds).
+allowBuilds:
+  '@vscode/vsce-sign': true # copies the platform signing binary into place (vsce)
+  esbuild: true # verifies the platform binary is executable
+  keytar: true # downloads prebuilt native bindings (vsce)
