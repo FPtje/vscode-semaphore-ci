@@ -11,7 +11,13 @@
     in
     {
       devShell = forAllSystems (system: with nixpkgs.legacyPackages.${system}; mkShell {
-        buildInputs = [nodejs pnpm];
+        buildInputs = [
+          nodejs
+          pnpm
+          # Semaphore CLI (`sem`), not packaged in nixpkgs; see nix/semaphore-cli.nix.
+          # Useful for debugging and comparing the extension with the cli.
+          (callPackage ./nix/semaphore-cli.nix { })
+        ];
       });
     };
 }
