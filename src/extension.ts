@@ -1,4 +1,4 @@
-import * as simpleGit from 'simple-git';
+import type { SimpleGit } from 'simple-git';
 import * as vscode from 'vscode';
 
 import * as apiKey from './semaphore/apiKey';
@@ -40,9 +40,9 @@ export function activate(context: vscode.ExtensionContext) {
     // semaphore-ci.initialized is set to indicate that it is known whether the API key is set.
     // Without this, the "Set API Key" welcome screen would flash on startup, even if the API key is
     // set.
-    apiKey.getApiKey().then(() =>
-        vscode.commands.executeCommand('setContext', 'semaphore-ci.initialized', true)
-    );
+    apiKey
+        .getApiKey()
+        .then(() => vscode.commands.executeCommand('setContext', 'semaphore-ci.initialized', true));
 
     context.subscriptions.push(
         vscode.commands.registerCommand('semaphore-ci.pickBranch', pickBranch),
@@ -66,8 +66,8 @@ export function activate(context: vscode.ExtensionContext) {
 
         vscode.commands.registerCommand('semaphore-ci.setApiKey', async () => {
             const apiKeyQuery = await vscode.window.showInputBox({
-                placeHolder: "API Key",
-                prompt: "Semaphore CI API key. Get from https://me.semaphoreci.com/account",
+                placeHolder: 'API Key',
+                prompt: 'Semaphore CI API key. Get from https://me.semaphoreci.com/account',
             });
 
             // The user canceled the input box. Keep the current API key.
@@ -85,14 +85,14 @@ export function activate(context: vscode.ExtensionContext) {
         }),
 
         vscode.workspace.registerTextDocumentContentProvider(
-            "semaphore-ci-joblog",
-            new JobLogProvider()
-        )
+            'semaphore-ci-joblog',
+            new JobLogProvider(),
+        ),
     );
 }
 
 /** this method is called when the extension is deactivated */
-export function deactivate() { }
+export function deactivate() {}
 
 /** Creates a tree view together with its data provider. Returns undefined when the extension is
  * not configured enough to show a tree: when there are no organisations configured, or when the
@@ -100,14 +100,16 @@ export function deactivate() { }
 async function createTreeView(
     context: vscode.ExtensionContext,
     viewId: string,
-    createProvider: (projects: Map<types.Organisation, types.Project[]>) => treeView.SemaphoreTreeProvider
+    createProvider: (
+        projects: Map<types.Organisation, types.Project[]>,
+    ) => treeView.SemaphoreTreeProvider,
 ): Promise<treeView.SemaphoreTreeProvider | undefined> {
     // Dispose the previously created tree view for this id, if any. Whether a tree view is created
     // at all depends on the configuration and the API key, both of which may have changed since
     // the last time this function ran.
     disposeTreeView(viewId);
 
-    const organisations: string[] = vscode.workspace.getConfiguration("semaphore-ci").organisations;
+    const organisations: string[] = vscode.workspace.getConfiguration('semaphore-ci').organisations;
     if (organisations.length === 0) {
         return;
     }
@@ -122,13 +124,13 @@ async function createTreeView(
     const treeProvider = createProvider(projects);
 
     const view = vscode.window.createTreeView(viewId, {
-        treeDataProvider: treeProvider
+        treeDataProvider: treeProvider,
     });
 
     treeProvider.treeview = view;
 
-    view.onDidExpandElement(event => treeProvider.onExpandElement(event));
-    view.onDidCollapseElement(event => treeProvider.onCollapseElement(event));
+    view.onDidExpandElement((event) => treeProvider.onExpandElement(event));
+    view.onDidCollapseElement((event) => treeProvider.onCollapseElement(event));
 
     // Stops the refresh loop when the tree view is recreated or the extension is deactivated.
     const cancellation = new vscode.CancellationTokenSource();
@@ -136,7 +138,7 @@ async function createTreeView(
         dispose: () => {
             cancellation.cancel();
             cancellation.dispose();
-        }
+        },
     });
     treeViewRegistrations.set(viewId, { provider: treeProvider, view, cancellation });
 
@@ -158,9 +160,12 @@ function disposeTreeView(viewId: string) {
     registration.view.dispose();
 }
 
-async function refreshTreeLoop(provider: treeView.SemaphoreTreeProvider, cancellation: vscode.CancellationToken) {
+async function refreshTreeLoop(
+    provider: treeView.SemaphoreTreeProvider,
+    cancellation: vscode.CancellationToken,
+) {
     while (!cancellation.isCancellationRequested) {
-        const delay: number = vscode.workspace.getConfiguration("semaphore-ci").autorefreshDelay;
+        const delay: number = vscode.workspace.getConfiguration('semaphore-ci').autorefreshDelay;
 
         if (!delay) {
             // Check the setting again in 10 seconds
@@ -180,42 +185,48 @@ async function refreshTreeLoop(provider: treeView.SemaphoreTreeProvider, cancell
 }
 
 function sleep(milliseconds: number): Promise<void> {
-    return new Promise(f => setTimeout(f, milliseconds));
+    return new Promise((f) => setTimeout(f, milliseconds));
 }
 
 async function pickBranch(workspaceElement: treeView.WorkspaceDirectoryTreeItem) {
     const gitRepo = workspaceElement.gitRepo;
 
-    const chosenBranch = await vscode.window.showQuickPick(getAvailableBranches(gitRepo), { canPickMany: false });
+    const chosenBranch = await vscode.window.showQuickPick(getAvailableBranches(gitRepo), {
+        canPickMany: false,
+    });
 
     // User canceled out of the dialog
-    if (chosenBranch === undefined) { return; }
+    if (chosenBranch === undefined) {
+        return;
+    }
 
-    const selection = chosenBranch === "Current branch" ? null : chosenBranch;
+    const selection = chosenBranch === 'Current branch' ? null : chosenBranch;
     const provider = workspaceElement.provider;
 
     provider.selectedBranch[workspaceElement.workspaceFolder.name] = selection;
-    vscode.commands.executeCommand("semaphore-ci.refreshTree");
+    vscode.commands.executeCommand('semaphore-ci.refreshTree');
 }
 
 /**
  * Gets the available branches, both local and remote.
  * @returns List of available branches, plus a special value "Current branch".
  */
-async function getAvailableBranches(gitRepo: simpleGit.SimpleGit): Promise<string[]> {
-    const branches = await gitRepo.branch(["--all"]);
+async function getAvailableBranches(gitRepo: SimpleGit): Promise<string[]> {
+    const branches = await gitRepo.branch(['--all']);
 
     // Remove the `remote/origin/` prefix from remote branches
     const rewriteRegex = /^remotes\/[^/]+\//;
-    const allBranches = branches.all.map(branch => branch.replace(rewriteRegex, ""));
+    const allBranches = branches.all.map((branch) => branch.replace(rewriteRegex, ''));
 
     const uniqueBranches: Set<string> = new Set(allBranches);
-    return ["Current branch", ...Array.from(uniqueBranches)];
+    return ['Current branch', ...Array.from(uniqueBranches)];
 }
 
 async function openJobLogs(jobElement: treeView.JobTreeItem) {
     if (!jobElement) {
-        console.warn("open job logs button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.");
+        console.warn(
+            'open job logs button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.',
+        );
         return;
     }
 
@@ -230,48 +241,63 @@ async function openJobLogs(jobElement: treeView.JobTreeItem) {
     }
 
     const uri = vscode.Uri.parse(
-        `semaphore-ci-joblog:${organisation}/${jobElement.job.job_id}/${jobElement.job.name}.md${uriParameter}`
+        `semaphore-ci-joblog:${organisation}/${jobElement.job.job_id}/${jobElement.job.name}.md${uriParameter}`,
     );
     try {
         const doc = await vscode.workspace.openTextDocument(uri);
         await vscode.window.showTextDocument(doc, { preview: true });
     } catch (e) {
-        vscode.window.showErrorMessage(`Failed to get job log for ${jobElement.job.name}. See the console for a detailed error message.`);
+        vscode.window.showErrorMessage(
+            `Failed to get job log for ${jobElement.job.name}. See the console for a detailed error message.`,
+        );
         console.error(e);
     }
 }
 
 async function stopJob(jobElement: treeView.JobTreeItem) {
     if (!jobElement) {
-        console.warn("Stop job button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.");
+        console.warn(
+            'Stop job button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.',
+        );
         return;
     }
 
     const organisation = jobElement.parent.project.organisation;
 
     await requests.stopJob(organisation, jobElement.job.job_id);
-    const buttonPressed = await vscode.window.showInformationMessage("Semaphore-ci: Stop job submitted", "refresh");
+    const buttonPressed = await vscode.window.showInformationMessage(
+        'Semaphore-ci: Stop job submitted',
+        'refresh',
+    );
     if (buttonPressed) {
-        vscode.commands.executeCommand("semaphore-ci.refreshTree");
+        vscode.commands.executeCommand('semaphore-ci.refreshTree');
     }
 }
 
 async function rerunWorkflow(pipelineElement: treeView.PipelineTreeItem) {
     if (!pipelineElement) {
-        console.warn("Rerun pipeline button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.");
+        console.warn(
+            'Rerun pipeline button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.',
+        );
         return;
     }
     const organisation = pipelineElement.project.organisation;
 
     await requests.rerunWorkflow(organisation, pipelineElement.pipeline.wf_id);
-    const buttonPressed = await vscode.window.showInformationMessage("Semaphore-ci: Rerun submitted", "refresh");
+    const buttonPressed = await vscode.window.showInformationMessage(
+        'Semaphore-ci: Rerun submitted',
+        'refresh',
+    );
     if (buttonPressed) {
-        vscode.commands.executeCommand("semaphore-ci.refreshTree");
+        vscode.commands.executeCommand('semaphore-ci.refreshTree');
     }
 }
 
 class JobLogProvider implements vscode.TextDocumentContentProvider {
-    provideTextDocumentContent(uri: vscode.Uri, token: vscode.CancellationToken): vscode.ProviderResult<string> {
+    provideTextDocumentContent(
+        uri: vscode.Uri,
+        token: vscode.CancellationToken,
+    ): vscode.ProviderResult<string> {
         const pathElements = uri.path.split('/');
         const organisation = pathElements[0];
         const jobId = pathElements[1];
@@ -280,14 +306,16 @@ class JobLogProvider implements vscode.TextDocumentContentProvider {
             requests.getJobDescription(organisation, jobId),
             requests.getJobLogs(organisation, jobId),
         ];
-        return Promise.all(promises).then(([description, logs]) => {
-            if (token.isCancellationRequested) {
-                return;
-            }
+        return Promise.all(promises)
+            .then(([description, logs]) => {
+                if (token.isCancellationRequested) {
+                    return;
+                }
 
-            return jobLogRender.renderJobLog(organisation, description, logs);
-        }).catch(err => {
-            return `Unable to get job logs for https://${organisation}.semaphoreci.com/jobs/${jobId}. The following error was thrown: ${err}`;
-        });
+                return jobLogRender.renderJobLog(organisation, description, logs);
+            })
+            .catch((err) => {
+                return `Unable to get job logs for https://${organisation}.semaphoreci.com/jobs/${jobId}. The following error was thrown: ${err}`;
+            });
     }
 }

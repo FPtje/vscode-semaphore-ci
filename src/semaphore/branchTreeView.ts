@@ -1,5 +1,4 @@
 import * as requests from './requests';
-import * as vscode from 'vscode';
 
 import * as treeView from './treeView';
 
@@ -31,9 +30,11 @@ export class SemaphoreBranchProvider extends treeView.SemaphoreTreeProvider {
                         continue;
                     }
 
-                    promises.push(this.getPipelineDetails(pipelineTreeItem).then(children => {
-                        pipelineTreeItem.children = children;
-                    }));
+                    promises.push(
+                        this.getPipelineDetails(pipelineTreeItem).then((children) => {
+                            pipelineTreeItem.children = children;
+                        }),
+                    );
                 }
             }
             await Promise.all(promises);
@@ -43,7 +44,9 @@ export class SemaphoreBranchProvider extends treeView.SemaphoreTreeProvider {
         this.isRefreshing = false;
     }
 
-    async getPipelines(element: treeView.WorkspaceDirectoryTreeItem): Promise<treeView.SemaphoreTreeItem[]> {
+    async getPipelines(
+        element: treeView.WorkspaceDirectoryTreeItem,
+    ): Promise<treeView.SemaphoreTreeItem[]> {
         const project = await this.getProjectOfWorkspaceFolder(element);
 
         if (!project) {

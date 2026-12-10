@@ -13,4 +13,6 @@ images/logo/icon.svg
 flake.lock
 pnpm-lock.yaml
 pnpm-workspace.yaml
+.oxlintrc.json
+.oxfmtrc.json
 .direnv

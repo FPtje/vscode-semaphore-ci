@@ -7,7 +7,7 @@ let apiKey: string | undefined;
 
 /** Get the API key, returns undefined if it's not set */
 export async function getApiKey(): Promise<string | undefined> {
-    if (apiKey && apiKey !== "") {
+    if (apiKey && apiKey !== '') {
         markApiKeySet(true);
         return apiKey;
     }
@@ -21,10 +21,10 @@ export async function getApiKey(): Promise<string | undefined> {
     }
 
     try {
-        const configContents = await fse.readFile(keyPath, { encoding: "utf-8" });
+        const configContents = await fse.readFile(keyPath, { encoding: 'utf-8' });
         const key = JSON.parse(configContents).apiKey;
 
-        if (typeof key !== "string" || key === "") {
+        if (typeof key !== 'string' || key === '') {
             markApiKeySet(false);
             return;
         }
@@ -32,7 +32,7 @@ export async function getApiKey(): Promise<string | undefined> {
         apiKey = key;
         markApiKeySet(true);
         return apiKey;
-    } catch (error) {
+    } catch {
         // The config file could not be read or parsed. Treat this the same as
         // if the key was not set at all.
         markApiKeySet(false);
@@ -59,8 +59,9 @@ export async function setApiKey(key: string | undefined) {
     await fse.writeFile(
         keyPath,
         JSON.stringify({
-            apiKey: key
-        }), { flag: "w" }
+            apiKey: key,
+        }),
+        { flag: 'w' },
     );
 }
 
@@ -86,7 +87,7 @@ async function secretConfigPath(): Promise<string> {
     // Make sure the directory exists
     await fse.ensureDir(homeDir);
 
-    const configFileName = "config.json";
+    const configFileName = 'config.json';
 
     return path.join(homeDir, configFileName);
 }

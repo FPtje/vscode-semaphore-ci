@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/naming-convention */
-
 // These types represent what is returned by Semaphore's REST API. In reality
 // the endpoints return much more fields per type. Many of those are not needed
 // for now, though it would be interesting to look into them when building new
@@ -25,7 +23,7 @@ export type Project = {
 
 export type ProjectSpec = {
     visibility: string;
-    repository: Repository
+    repository: Repository;
 };
 
 export type ProjectMetadata = {
@@ -83,9 +81,15 @@ export type Pipeline = {
  * example when the pipeline needs to wait in the queue before it is allowed to run.
  *  */
 export function pipelineRepresentativeTimestamp(pipeline: Pipeline): SemaphoreTimestamp {
-    if (!semaphoreTimestampIsNull(pipeline.running_at)) { return pipeline.running_at; }
-    if (!semaphoreTimestampIsNull(pipeline.queuing_at)) { return pipeline.queuing_at; }
-    if (!semaphoreTimestampIsNull(pipeline.pending_at)) { return pipeline.pending_at; }
+    if (!semaphoreTimestampIsNull(pipeline.running_at)) {
+        return pipeline.running_at;
+    }
+    if (!semaphoreTimestampIsNull(pipeline.queuing_at)) {
+        return pipeline.queuing_at;
+    }
+    if (!semaphoreTimestampIsNull(pipeline.pending_at)) {
+        return pipeline.pending_at;
+    }
     return pipeline.created_at;
 }
 
@@ -96,150 +100,151 @@ export type PipelineDetails = {
 };
 
 export enum PipelineState {
-    pending = "PENDING",
-    queuing = "QUEUING",
-    initializing = "INITIALIZING",
-    running = "RUNNING",
-    stopping = "STOPPING",
-    done = "DONE",
-};
+    pending = 'PENDING',
+    queuing = 'QUEUING',
+    initializing = 'INITIALIZING',
+    running = 'RUNNING',
+    stopping = 'STOPPING',
+    done = 'DONE',
+}
 
 export enum PipelineResult {
-    passed = "PASSED",
-    stopped = "STOPPED",
-    canceled = "CANCELED",
-    failed = "FAILED",
-};
+    passed = 'PASSED',
+    stopped = 'STOPPED',
+    canceled = 'CANCELED',
+    failed = 'FAILED',
+}
 
 export type Block = {
-    name: string,
-    state: BlockState,
-    result: BlockResult,
-    result_reason: string, // The possible values of this are not documented
-    jobs: Job[],
+    name: string;
+    state: BlockState;
+    result: BlockResult;
+    result_reason: string; // The possible values of this are not documented
+    jobs: Job[];
 };
 
 export enum BlockResult {
-    passed = "passed",
-    stopped = "stopped",
-    canceled = "canceled",
-    failed = "failed",
-};
+    passed = 'passed',
+    stopped = 'stopped',
+    canceled = 'canceled',
+    failed = 'failed',
+}
 
 export enum BlockState {
-    done = "done",
-    running = "running",
-    stopping = "stopping",
-    waiting = "waiting",
-};
+    done = 'done',
+    running = 'running',
+    stopping = 'stopping',
+    waiting = 'waiting',
+}
 
 export type Job = {
-    status: JobStatus,
-    result: JobResult,
-    name: string,
-    job_id: string,
-    index: number,
+    status: JobStatus;
+    result: JobResult;
+    name: string;
+    job_id: string;
+    index: number;
 };
 
 export enum JobStatus {
-    pending = "PENDING",
-    queued = "QUEUED",
-    enqueued = "ENQUEUED", // Apparently this also exists
-    running = "RUNNING",
-    finished = "FINISHED",
+    pending = 'PENDING',
+    queued = 'QUEUED',
+    enqueued = 'ENQUEUED', // Apparently this also exists
+    running = 'RUNNING',
+    finished = 'FINISHED',
 }
 
 export enum JobResult {
-    passed = "PASSED",
-    failed = "FAILED",
-    stopped = "STOPPED",
+    passed = 'PASSED',
+    failed = 'FAILED',
+    stopped = 'STOPPED',
 }
 
 // Related to job logs
 export type JobLog = {
-    next: null,
-    events: JobLogEvent[],
+    next: null;
+    events: JobLogEvent[];
 };
 
 export type JobLogEvent = {
-    event: JobLogEventType
-    timestamp: number,
+    event: JobLogEventType;
+    timestamp: number;
 
     // cmd_output
-    output?: string,
+    output?: string;
 
     // cmd_started and cmd_finished
-    directive?: string,
+    directive?: string;
 
     // cmd_finished
-    exit_code?: number,
-    started_at?: number,
-    finished_at?: number,
+    exit_code?: number;
+    started_at?: number;
+    finished_at?: number;
 
     // job_finished
-    result?: BlockResult,
+    result?: BlockResult;
 };
 
 export type JobDescription = {
-    metadata: JobDescriptionMetadata,
-    spec: JobDescriptionSpec,
-    status: JobDescriptionStatus
+    metadata: JobDescriptionMetadata;
+    spec: JobDescriptionSpec;
+    status: JobDescriptionStatus;
 };
 
 export type JobDescriptionMetadata = {
-    name: string,
-    id: string,
-    create_time: string,
-    update_time: string,
-    start_time: string,
-    finish_time: string | undefined,
+    name: string;
+    id: string;
+    create_time: string;
+    update_time: string;
+    start_time: string;
+    finish_time: string | undefined;
 };
 
 export type JobDescriptionSpec = {
-    project_id: string,
-    agent: any,
-    env_vars: [{ name: string, value: string }],
-    commands: string[],
+    project_id: string;
+    agent: any;
+    env_vars: [{ name: string; value: string }];
+    commands: string[];
 };
 
 export type JobDescriptionStatus = {
-    result: JobResult,
-    state: JobStatus,
+    result: JobResult;
+    state: JobStatus;
     agent: {
-        ip: string,
-        ports: [{ name: string, number: number }],
-    },
+        ip: string;
+        ports: [{ name: string; number: number }];
+    };
 };
 
 export enum JobLogEventType {
-    cmdStarted = "cmd_started",
-    cmdOutput = "cmd_output",
-    cmdFinished = "cmd_finished",
-    jobStarted = "job_started",
-    jobFinished = "job_finished",
+    cmdStarted = 'cmd_started',
+    cmdOutput = 'cmd_output',
+    cmdFinished = 'cmd_finished',
+    jobStarted = 'job_started',
+    jobFinished = 'job_finished',
 }
 
 export class TagReference {
     constructor(
         public readonly tagName: string,
-        public readonly branchId: string) { }
+        public readonly branchId: string,
+    ) {}
 }
 
 export function formatTime(seconds: number): string {
     const timestamp = new Date(seconds * 1000);
 
-    const months = (timestamp.getMonth() + 1).toString().padStart(2, "0");
-    const days = (timestamp.getDate()).toString().padStart(2, "0");
-    const hour = (timestamp.getHours()).toString().padStart(2, "0");
-    const minute = (timestamp.getMinutes()).toString().padStart(2, "0");
+    const months = (timestamp.getMonth() + 1).toString().padStart(2, '0');
+    const days = timestamp.getDate().toString().padStart(2, '0');
+    const hour = timestamp.getHours().toString().padStart(2, '0');
+    const minute = timestamp.getMinutes().toString().padStart(2, '0');
 
     return `${timestamp.getFullYear()}-${months}-${days} ${hour}:${minute}`;
 }
 
 export function formatTimeHHMM(seconds: number): string {
     const timestamp = new Date(seconds * 1000);
-    const hour = (timestamp.getHours()).toString().padStart(2, "0");
-    const minute = (timestamp.getMinutes()).toString().padStart(2, "0");
+    const hour = timestamp.getHours().toString().padStart(2, '0');
+    const minute = timestamp.getMinutes().toString().padStart(2, '0');
 
     return `${hour}:${minute}`;
 }

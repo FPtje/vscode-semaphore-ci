@@ -16,7 +16,7 @@ export class SemaphoreTagsProvider extends treeView.SemaphoreTreeProvider {
         this.trackSelectedPipelines();
 
         for (const workspaceFolder of workspaceFolders) {
-            workspaceFolder.description = "tags";
+            workspaceFolder.description = 'tags';
             workspaceFolder.children = await this.getTags(workspaceFolder);
 
             const promises: Promise<any>[] = [];
@@ -36,8 +36,9 @@ export class SemaphoreTagsProvider extends treeView.SemaphoreTreeProvider {
         this.isRefreshing = false;
     }
 
-    protected getChildrenOfCustomItem(element: treeView.SemaphoreTreeItem):
-        vscode.ProviderResult<treeView.SemaphoreTreeItem[]> {
+    protected getChildrenOfCustomItem(
+        element: treeView.SemaphoreTreeItem,
+    ): vscode.ProviderResult<treeView.SemaphoreTreeItem[]> {
         if (element instanceof TagTreeItem) {
             return element.children;
         }
@@ -57,15 +58,18 @@ export class SemaphoreTagsProvider extends treeView.SemaphoreTreeProvider {
 
         // Optimization: Do not load pipeline details if the item is not expanded in the tree view.
         const pipelinePromises = pipelineItems
-            .filter(pipelineItem => this.expandedPipelines.has(pipelineItem.pipeline.ppl_id))
-            .map(pipelineItem => this.getPipelineDetails(pipelineItem)
-                .then(children => {
+            .filter((pipelineItem) => this.expandedPipelines.has(pipelineItem.pipeline.ppl_id))
+            .map((pipelineItem) =>
+                this.getPipelineDetails(pipelineItem).then((children) => {
                     pipelineItem.children = children;
-                }));
+                }),
+            );
         await Promise.all(pipelinePromises);
     }
 
-    async getTags(element: treeView.WorkspaceDirectoryTreeItem): Promise<treeView.SemaphoreTreeItem[]> {
+    async getTags(
+        element: treeView.WorkspaceDirectoryTreeItem,
+    ): Promise<treeView.SemaphoreTreeItem[]> {
         const project = await this.getProjectOfWorkspaceFolder(element);
 
         if (!project) {
@@ -101,7 +105,7 @@ export class TagTreeItem extends treeView.SemaphoreTreeItem {
 
     constructor(
         public readonly project: types.OrganisationProject,
-        public readonly tagReference: types.TagReference
+        public readonly tagReference: types.TagReference,
     ) {
         super(tagReference.tagName, vscode.TreeItemCollapsibleState.Collapsed);
     }
