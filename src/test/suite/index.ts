@@ -3,6 +3,10 @@ import Mocha from 'mocha';
 import { glob } from 'glob';
 
 export function run(): Promise<void> {
+    // The extension formats timestamps in the local timezone. Pin the timezone to UTC so
+    // that tests asserting on formatted times are deterministic.
+    process.env.TZ = 'UTC';
+
     // Create the mocha test
     const mocha = new Mocha({
         ui: 'tdd',

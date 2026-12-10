@@ -1,15 +1,39 @@
 import * as assert from 'assert';
 
-// You can import and use all API from the 'vscode' module
-// as well as import your extension to test it
 import * as vscode from 'vscode';
-// import * as myExtension from '../../extension';
 
-suite('Extension Test Suite', () => {
-    vscode.window.showInformationMessage('Start all tests.');
+/** All commands the extension contributes, registered during activation. */
+const CONTRIBUTED_COMMANDS = [
+    'semaphore-ci.setApiKey',
+    'semaphore-ci.openLogs',
+    'semaphore-ci.stopJob',
+    'semaphore-ci.pickBranch',
+    'semaphore-ci.rerunWorkflow',
+    'semaphore-ci.refreshBranchTree',
+    'semaphore-ci.refreshTagsTree',
+];
 
-    test('Sample test', () => {
-        assert.strictEqual(-1, [1, 2, 3].indexOf(5));
-        assert.strictEqual(-1, [1, 2, 3].indexOf(0));
+suite('Extension activation', () => {
+    test('Registers all contributed commands when activated', async () => {
+        // Make sure no organisations are configured, so that activation takes the
+        // "not configured" path: no tree views are created and no API requests are made.
+        // This keeps the test hermetic and independent of developer settings.
+        await vscode.workspace
+            .getConfiguration('semaphore-ci')
+            .update('organisations', [], vscode.ConfigurationTarget.Global);
+
+        const extension = vscode.extensions.getExtension('fptje.semaphoreci');
+        assert.ok(extension, 'The extension under development was not found');
+
+        await extension.activate();
+        assert.ok(extension.isActive, 'The extension did not activate');
+
+        const registeredCommands = await vscode.commands.getCommands(true);
+        for (const command of CONTRIBUTED_COMMANDS) {
+            assert.ok(
+                registeredCommands.includes(command),
+                `Expected command ${command} to be registered`,
+            );
+        }
     });
 });
