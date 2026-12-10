@@ -19,32 +19,21 @@ function createTagsTreeProvider(projects: Map<types.Organisation, types.Project[
     return new tagsTreeView.SemaphoreTagsProvider(projects);
 }
 
+/** A live tree view together with its data provider and the means to stop its refresh loop. */
+interface TreeViewRegistration {
+    provider: treeView.SemaphoreTreeProvider;
+    view: vscode.TreeView<treeView.SemaphoreTreeItem>;
+    cancellation: vscode.CancellationTokenSource;
+}
+
+/** The live tree views, keyed by their view id. Recreating a tree view (after a change in the
+ * configuration or the API key) replaces the entry for its id, disposing the previous one. */
+const treeViewRegistrations = new Map<string, TreeViewRegistration>();
+
 // this method is called when the extension is activated, i.e. when the view is opened
 export function activate(context: vscode.ExtensionContext) {
-    let branchTreeProvider: treeView.SemaphoreTreeProvider | undefined;
-    let tagsTreeProvider: treeView.SemaphoreTreeProvider | undefined;
-
-    // Stops the refresh loops when the extension is deactivated.
-    const refreshCancellation = new vscode.CancellationTokenSource();
-    context.subscriptions.push({ dispose: () => refreshCancellation.cancel() });
-
-    createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider)
-        .then(provider => {
-            branchTreeProvider = provider;
-
-            if (provider) {
-                refreshTreeLoop(provider, refreshCancellation.token);
-            }
-        });
-
-    createTreeView(context, 'semaphore-ci-tags', createTagsTreeProvider)
-        .then(provider => {
-            tagsTreeProvider = provider;
-
-            if (provider) {
-                refreshTreeLoop(provider, refreshCancellation.token);
-            }
-        });
+    createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider);
+    createTreeView(context, 'semaphore-ci-tags', createTagsTreeProvider);
 
     // Get the API key to register that it is set. For now, nothing needs to be done with the key
     // itself. This will make sure that the right welcome screens are shown at the right time. The
@@ -62,16 +51,17 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('semaphore-ci.stopJob', stopJob),
 
         vscode.commands.registerCommand('semaphore-ci.refreshTree', () => {
-            branchTreeProvider?.refreshNow();
-            tagsTreeProvider?.refreshNow();
+            for (const registration of treeViewRegistrations.values()) {
+                registration.provider.refreshNow();
+            }
         }),
 
         vscode.commands.registerCommand('semaphore-ci.refreshBranchTree', () => {
-            branchTreeProvider?.refreshNow();
+            treeViewRegistrations.get('semaphore-ci-current-branch')?.provider.refreshNow();
         }),
 
         vscode.commands.registerCommand('semaphore-ci.refreshTagsTree', () => {
-            tagsTreeProvider?.refreshNow();
+            treeViewRegistrations.get('semaphore-ci-tags')?.provider.refreshNow();
         }),
 
         vscode.commands.registerCommand('semaphore-ci.setApiKey', async () => {
@@ -87,10 +77,11 @@ export function activate(context: vscode.ExtensionContext) {
 
             await apiKey.setApiKey(apiKeyQuery);
 
-            const provider = await createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider);
-            if (provider) {
-                branchTreeProvider = provider;
-            }
+            // Both tree views depend on the API key: recreating them shows the new data when a key
+            // was set, and disposes the stale views when the key was unset (in which case the
+            // welcome screens are shown again).
+            await createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider);
+            await createTreeView(context, 'semaphore-ci-tags', createTagsTreeProvider);
         }),
 
         vscode.workspace.registerTextDocumentContentProvider(
@@ -111,6 +102,11 @@ async function createTreeView(
     viewId: string,
     createProvider: (projects: Map<types.Organisation, types.Project[]>) => treeView.SemaphoreTreeProvider
 ): Promise<treeView.SemaphoreTreeProvider | undefined> {
+    // Dispose the previously created tree view for this id, if any. Whether a tree view is created
+    // at all depends on the configuration and the API key, both of which may have changed since
+    // the last time this function ran.
+    disposeTreeView(viewId);
+
     const organisations: string[] = vscode.workspace.getConfiguration("semaphore-ci").organisations;
     if (organisations.length === 0) {
         return;
@@ -128,14 +124,38 @@ async function createTreeView(
     const view = vscode.window.createTreeView(viewId, {
         treeDataProvider: treeProvider
     });
-    context.subscriptions.push(view);
 
     treeProvider.treeview = view;
 
     view.onDidExpandElement(event => treeProvider.onExpandElement(event));
     view.onDidCollapseElement(event => treeProvider.onCollapseElement(event));
 
+    // Stops the refresh loop when the tree view is recreated or the extension is deactivated.
+    const cancellation = new vscode.CancellationTokenSource();
+    context.subscriptions.push({
+        dispose: () => {
+            cancellation.cancel();
+            cancellation.dispose();
+        }
+    });
+    treeViewRegistrations.set(viewId, { provider: treeProvider, view, cancellation });
+
+    refreshTreeLoop(treeProvider, cancellation.token);
+
     return treeProvider;
+}
+
+/** Disposes the tree view registered for the given id, if any, and stops its refresh loop. */
+function disposeTreeView(viewId: string) {
+    const registration = treeViewRegistrations.get(viewId);
+    if (!registration) {
+        return;
+    }
+
+    treeViewRegistrations.delete(viewId);
+    registration.cancellation.cancel();
+    registration.cancellation.dispose();
+    registration.view.dispose();
 }
 
 async function refreshTreeLoop(provider: treeView.SemaphoreTreeProvider, cancellation: vscode.CancellationToken) {
