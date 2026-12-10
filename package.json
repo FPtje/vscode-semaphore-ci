@@ -1,240 +1,240 @@
 {
-	"name": "semaphoreci",
-	"displayName": "Semaphore CI (unofficial)",
-	"description": "Interact with Semaphore CI",
-	"publisher": "fptje",
-	"repository": {
-		"type": "git",
-		"url": "https://github.com/FPtje/vscode-semaphore-ci"
-	},
-	"version": "0.6.2",
-	"engines": {
-		"vscode": "^1.120.0"
-	},
-	"categories": [
-		"Other"
-	],
-	"main": "./out/extension.js",
-	"icon": "images/logo/icon.png",
-	"contributes": {
-		"commands": [
-			{
-				"command": "semaphore-ci.setApiKey",
-				"title": "Semaphore CI: Set API Key"
-			},
-			{
-				"command": "semaphore-ci.openLogs",
-				"title": "Open logs",
-				"icon": {
-					"light": "resources/light/open-logs.svg",
-					"dark": "resources/dark/open-logs.svg"
-				}
-			},
-			{
-				"command": "semaphore-ci.stopJob",
-				"title": "Stop job",
-				"icon": {
-					"light": "resources/light/stop.svg",
-					"dark": "resources/dark/stop.svg"
-				}
-			},
-			{
-				"command": "semaphore-ci.pickBranch",
-				"title": "Switch branch",
-				"icon": {
-					"light": "resources/light/branch.svg",
-					"dark": "resources/dark/branch.svg"
-				}
-			},
-			{
-				"command": "semaphore-ci.rerunWorkflow",
-				"title": "Rerun",
-				"icon": {
-					"light": "resources/light/restart.svg",
-					"dark": "resources/dark/restart.svg"
-				}
-			},
-			{
-				"command": "semaphore-ci.refreshBranchTree",
-				"title": "Refresh",
-				"icon": {
-					"light": "resources/light/refresh.svg",
-					"dark": "resources/dark/refresh.svg"
-				}
-			},
-			{
-				"command": "semaphore-ci.refreshTagsTree",
-				"title": "Refresh",
-				"icon": {
-					"light": "resources/light/refresh.svg",
-					"dark": "resources/dark/refresh.svg"
-				}
-			}
-		],
-		"configuration": {
-			"title": "Semaphore CI",
-			"properties": {
-				"semaphore-ci.organisations": {
-					"markdownDescription": "The list of organisations your Semaphore CI account has access to. To find this, open [me.semaphoreci.com](https://me.semaphoreci.com). The organisations will be shown in the URLs. For example, if you have an organisation `foo.semaphoreci.com`, the organisation name will be `foo`.",
-					"type": "array",
-					"items": {
-						"type": "string"
-					},
-					"order": 0
-				},
-				"semaphore-ci.autorefreshDelay": {
-					"markdownDescription": "Controls the time between the automatic refreshes in milliseconds. Set to 0 to disable.",
-					"type": "number",
-					"minimum": 0,
-					"default": 5000,
-					"order": 1
-				}
-			}
-		},
-		"viewsContainers": {
-			"activitybar": [
-				{
-					"id": "semaphore-ci",
-					"title": "Semaphore CI",
-					"icon": "resources/semaphoreci.svg"
-				}
-			]
-		},
-		"views": {
-			"semaphore-ci": [
-				{
-					"icon": "resources/dark/branch.svg",
-					"id": "semaphore-ci-current-branch",
-					"name": "Current branch"
-				},
-				{
-					"icon": "resources/dark/tag.svg",
-					"id": "semaphore-ci-tags",
-					"name": "Tags"
-				}
-			]
-		},
-		"viewsWelcome": [
-			{
-				"view": "semaphore-ci-current-branch",
-				"contents": "Get started with Semaphore CI by configuring your API key and connected organisations.\nYour API key can be found at [https://me.semaphoreci.com/account](https://me.semaphoreci.com/account).\n[Set API Key](command:semaphore-ci.setApiKey)\nSee the settings for instructions on finding the organisations:\n[Open settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
-				"when": "semaphore-ci.initialized && !semaphore-ci.apiKeySet && config.semaphore-ci.organisations == []"
-			},
-			{
-				"view": "semaphore-ci-current-branch",
-				"contents": "Get started with Semaphore CI by configuring your API key.\nYour API key can be found at [https://me.semaphoreci.com/account](https://me.semaphoreci.com/account).\n[Set API Key](command:semaphore-ci.setApiKey)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
-				"when": "semaphore-ci.initialized && !semaphore-ci.apiKeySet && config.semaphore-ci.organisations != []"
-			},
-			{
-				"view": "semaphore-ci-current-branch",
-				"contents": "Get started with Semaphore CI by configuring your connected organisations.\nSee the settings for instructions on finding the organisations:\n[Open settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
-				"when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && config.semaphore-ci.organisations == []"
-			},
-			{
-				"view": "semaphore-ci-current-branch",
-				"contents": "The API key is set, but requests to semaphore return a HTTP/401 error, implying that the API key is either incorrect or does not have access to one or more of the configured organisations. Please do the following:\nReconfigure the API key:\n[Reconfigure API Key](command:semaphore-ci.setApiKey)\nVerify that all organisations in your settings are organisations that you have access to with the given API key:\n[Examine organisation settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)",
-				"when": "semaphore-ci.initialized && semaphore-ci.apiKeyIncorrect && semaphore-ci.apiKeySet"
-			},
-			{
-				"view": "semaphore-ci-current-branch",
-				"contents": "You have not yet opened a folder. Please open a folder in the Explorer view.",
-				"when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && config.semaphore-ci.organisations != [] && workspaceFolderCount == 0"
-			}
-		],
-		"menus": {
-			"view/title": [
-				{
-					"command": "semaphore-ci.refreshBranchTree",
-					"when": "view == semaphore-ci-current-branch",
-					"group": "navigation"
-				},
-				{
-					"command": "semaphore-ci.refreshTagsTree",
-					"when": "view == semaphore-ci-tags",
-					"group": "navigation"
-				}
-			],
-			"view/item/context": [
-				{
-					"command": "semaphore-ci.pickBranch",
-					"when": "view == semaphore-ci-current-branch && viewItem == semaphoreWorkspaceDirectory",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.stopJob",
-					"when": "view == semaphore-ci-current-branch && viewItem == semaphoreJobRunning",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.openLogs",
-					"when": "view == semaphore-ci-current-branch && viewItem == semaphoreJob",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.openLogs",
-					"when": "view == semaphore-ci-current-branch && viewItem == semaphoreJobRunning",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.rerunWorkflow",
-					"when": "view == semaphore-ci-current-branch && viewItem == semaphorePipeline",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.stopJob",
-					"when": "view == semaphore-ci-tags && viewItem == semaphoreJobRunning",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.openLogs",
-					"when": "view == semaphore-ci-tags && viewItem == semaphoreJob",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.openLogs",
-					"when": "view == semaphore-ci-tags && viewItem == semaphoreJobRunning",
-					"group": "inline"
-				},
-				{
-					"command": "semaphore-ci.rerunWorkflow",
-					"when": "view == semaphore-ci-tags && viewItem == semaphorePipeline",
-					"group": "inline"
-				}
-			]
-		}
-	},
-	"scripts": {
-		"vscode:prepublish": "pnpm run esbuild-base --minify",
-		"compile": "tsc -p ./",
-		"watch": "tsc -watch -p ./",
-		"pretest": "pnpm run compile && pnpm run lint",
-		"lint": "oxlint src && oxfmt src",
-		"test": "node ./out/test/runTest.js",
-		"esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=out/main.js --external:vscode --format=cjs --platform=node",
-		"esbuild": "pnpm run esbuild-base --sourcemap",
-		"esbuild-watch": "pnpm run esbuild-base --sourcemap --watch",
-		"test-compile": "tsc -p ./"
-	},
-	"devDependencies": {
-		"@types/fs-extra": "^11.0.4",
-		"@types/mocha": "^10.0.10",
-		"@types/node": "26.x",
-		"@types/vscode": "^1.120.0",
-		"@vscode/test-electron": "^3.1.0",
-		"@vscode/vsce": "^4.1.1",
-		"esbuild": "^0.28.0",
-		"glob": "^15.0.3",
-		"mocha": "^12.0.3",
-		"oxfmt": "^0.82.0",
-		"oxlint": "^1.97.0",
-		"typescript": "^6.0.3"
-	},
-	"dependencies": {
-		"axios": "^1.17.0",
-		"env-paths-ts": "^1.0.1",
-		"format-duration": "^4.0.0",
-		"fs-extra": "^11.3.5",
-		"simple-git": "^4.3.0",
-		"uuid": "^14.0.0"
-	}
+    "name": "semaphoreci",
+    "displayName": "Semaphore CI (unofficial)",
+    "description": "Interact with Semaphore CI",
+    "publisher": "fptje",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/FPtje/vscode-semaphore-ci"
+    },
+    "version": "0.6.2",
+    "engines": {
+        "vscode": "^1.120.0"
+    },
+    "categories": [
+        "Other"
+    ],
+    "main": "./out/extension.js",
+    "icon": "images/logo/icon.png",
+    "contributes": {
+        "commands": [
+            {
+                "command": "semaphore-ci.setApiKey",
+                "title": "Semaphore CI: Set API Key"
+            },
+            {
+                "command": "semaphore-ci.openLogs",
+                "title": "Open logs",
+                "icon": {
+                    "light": "resources/light/open-logs.svg",
+                    "dark": "resources/dark/open-logs.svg"
+                }
+            },
+            {
+                "command": "semaphore-ci.stopJob",
+                "title": "Stop job",
+                "icon": {
+                    "light": "resources/light/stop.svg",
+                    "dark": "resources/dark/stop.svg"
+                }
+            },
+            {
+                "command": "semaphore-ci.pickBranch",
+                "title": "Switch branch",
+                "icon": {
+                    "light": "resources/light/branch.svg",
+                    "dark": "resources/dark/branch.svg"
+                }
+            },
+            {
+                "command": "semaphore-ci.rerunWorkflow",
+                "title": "Rerun",
+                "icon": {
+                    "light": "resources/light/restart.svg",
+                    "dark": "resources/dark/restart.svg"
+                }
+            },
+            {
+                "command": "semaphore-ci.refreshBranchTree",
+                "title": "Refresh",
+                "icon": {
+                    "light": "resources/light/refresh.svg",
+                    "dark": "resources/dark/refresh.svg"
+                }
+            },
+            {
+                "command": "semaphore-ci.refreshTagsTree",
+                "title": "Refresh",
+                "icon": {
+                    "light": "resources/light/refresh.svg",
+                    "dark": "resources/dark/refresh.svg"
+                }
+            }
+        ],
+        "configuration": {
+            "title": "Semaphore CI",
+            "properties": {
+                "semaphore-ci.organisations": {
+                    "markdownDescription": "The list of organisations your Semaphore CI account has access to. To find this, open [me.semaphoreci.com](https://me.semaphoreci.com). The organisations will be shown in the URLs. For example, if you have an organisation `foo.semaphoreci.com`, the organisation name will be `foo`.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "order": 0
+                },
+                "semaphore-ci.autorefreshDelay": {
+                    "markdownDescription": "Controls the time between the automatic refreshes in milliseconds. Set to 0 to disable.",
+                    "type": "number",
+                    "minimum": 0,
+                    "default": 5000,
+                    "order": 1
+                }
+            }
+        },
+        "viewsContainers": {
+            "activitybar": [
+                {
+                    "id": "semaphore-ci",
+                    "title": "Semaphore CI",
+                    "icon": "resources/semaphoreci.svg"
+                }
+            ]
+        },
+        "views": {
+            "semaphore-ci": [
+                {
+                    "icon": "resources/dark/branch.svg",
+                    "id": "semaphore-ci-current-branch",
+                    "name": "Current branch"
+                },
+                {
+                    "icon": "resources/dark/tag.svg",
+                    "id": "semaphore-ci-tags",
+                    "name": "Tags"
+                }
+            ]
+        },
+        "viewsWelcome": [
+            {
+                "view": "semaphore-ci-current-branch",
+                "contents": "Get started with Semaphore CI by configuring your API key and connected organisations.\nYour API key can be found at [https://me.semaphoreci.com/account](https://me.semaphoreci.com/account).\n[Set API Key](command:semaphore-ci.setApiKey)\nSee the settings for instructions on finding the organisations:\n[Open settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
+                "when": "semaphore-ci.initialized && !semaphore-ci.apiKeySet && config.semaphore-ci.organisations == []"
+            },
+            {
+                "view": "semaphore-ci-current-branch",
+                "contents": "Get started with Semaphore CI by configuring your API key.\nYour API key can be found at [https://me.semaphoreci.com/account](https://me.semaphoreci.com/account).\n[Set API Key](command:semaphore-ci.setApiKey)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
+                "when": "semaphore-ci.initialized && !semaphore-ci.apiKeySet && config.semaphore-ci.organisations != []"
+            },
+            {
+                "view": "semaphore-ci-current-branch",
+                "contents": "Get started with Semaphore CI by configuring your connected organisations.\nSee the settings for instructions on finding the organisations:\n[Open settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
+                "when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && config.semaphore-ci.organisations == []"
+            },
+            {
+                "view": "semaphore-ci-current-branch",
+                "contents": "The API key is set, but requests to semaphore return a HTTP/401 error, implying that the API key is either incorrect or does not have access to one or more of the configured organisations. Please do the following:\nReconfigure the API key:\n[Reconfigure API Key](command:semaphore-ci.setApiKey)\nVerify that all organisations in your settings are organisations that you have access to with the given API key:\n[Examine organisation settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)",
+                "when": "semaphore-ci.initialized && semaphore-ci.apiKeyIncorrect && semaphore-ci.apiKeySet"
+            },
+            {
+                "view": "semaphore-ci-current-branch",
+                "contents": "You have not yet opened a folder. Please open a folder in the Explorer view.",
+                "when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && config.semaphore-ci.organisations != [] && workspaceFolderCount == 0"
+            }
+        ],
+        "menus": {
+            "view/title": [
+                {
+                    "command": "semaphore-ci.refreshBranchTree",
+                    "when": "view == semaphore-ci-current-branch",
+                    "group": "navigation"
+                },
+                {
+                    "command": "semaphore-ci.refreshTagsTree",
+                    "when": "view == semaphore-ci-tags",
+                    "group": "navigation"
+                }
+            ],
+            "view/item/context": [
+                {
+                    "command": "semaphore-ci.pickBranch",
+                    "when": "view == semaphore-ci-current-branch && viewItem == semaphoreWorkspaceDirectory",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.stopJob",
+                    "when": "view == semaphore-ci-current-branch && viewItem == semaphoreJobRunning",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.openLogs",
+                    "when": "view == semaphore-ci-current-branch && viewItem == semaphoreJob",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.openLogs",
+                    "when": "view == semaphore-ci-current-branch && viewItem == semaphoreJobRunning",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.rerunWorkflow",
+                    "when": "view == semaphore-ci-current-branch && viewItem == semaphorePipeline",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.stopJob",
+                    "when": "view == semaphore-ci-tags && viewItem == semaphoreJobRunning",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.openLogs",
+                    "when": "view == semaphore-ci-tags && viewItem == semaphoreJob",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.openLogs",
+                    "when": "view == semaphore-ci-tags && viewItem == semaphoreJobRunning",
+                    "group": "inline"
+                },
+                {
+                    "command": "semaphore-ci.rerunWorkflow",
+                    "when": "view == semaphore-ci-tags && viewItem == semaphorePipeline",
+                    "group": "inline"
+                }
+            ]
+        }
+    },
+    "scripts": {
+        "vscode:prepublish": "pnpm run esbuild-base --minify",
+        "compile": "tsc -p ./",
+        "watch": "tsc -watch -p ./",
+        "pretest": "pnpm run compile && pnpm run lint",
+        "lint": "oxlint src && oxfmt src",
+        "test": "node ./out/test/runTest.js",
+        "esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=out/main.js --external:vscode --format=cjs --platform=node",
+        "esbuild": "pnpm run esbuild-base --sourcemap",
+        "esbuild-watch": "pnpm run esbuild-base --sourcemap --watch",
+        "test-compile": "tsc -p ./"
+    },
+    "devDependencies": {
+        "@types/fs-extra": "^11.0.4",
+        "@types/mocha": "^10.0.10",
+        "@types/node": "26.x",
+        "@types/vscode": "^1.120.0",
+        "@vscode/test-electron": "^3.1.0",
+        "@vscode/vsce": "^4.1.1",
+        "esbuild": "^0.28.0",
+        "glob": "^15.0.3",
+        "mocha": "^12.0.3",
+        "oxfmt": "^0.82.0",
+        "oxlint": "^1.97.0",
+        "typescript": "^6.0.3"
+    },
+    "dependencies": {
+        "axios": "^1.17.0",
+        "env-paths-ts": "^1.0.1",
+        "format-duration": "^4.0.0",
+        "fs-extra": "^11.3.5",
+        "simple-git": "^4.3.0",
+        "uuid": "^14.0.0"
+    }
 }
