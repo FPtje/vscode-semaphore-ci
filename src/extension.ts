@@ -9,25 +9,31 @@ import * as requests from './semaphore/requests';
 import * as treeView from './semaphore/treeView';
 import * as types from './semaphore/types';
 
+/** Creates the branch tree view from the configured organisations and API key. */
+function createBranchTreeProvider(projects: Map<types.Organisation, types.Project[]>) {
+    return new branchTreeView.SemaphoreBranchProvider(projects);
+}
+
+/** Creates the tags tree view from the configured organisations and API key. */
+function createTagsTreeProvider(projects: Map<types.Organisation, types.Project[]>) {
+    return new tagsTreeView.SemaphoreTagsProvider(projects);
+}
+
+/** A live tree view together with its data provider and the means to stop its refresh loop. */
+interface TreeViewRegistration {
+    provider: treeView.SemaphoreTreeProvider;
+    view: vscode.TreeView<treeView.SemaphoreTreeItem>;
+    cancellation: vscode.CancellationTokenSource;
+}
+
+/** The live tree views, keyed by their view id. Recreating a tree view (after a change in the
+ * configuration or the API key) replaces the entry for its id, disposing the previous one. */
+const treeViewRegistrations = new Map<string, TreeViewRegistration>();
+
 // this method is called when the extension is activated, i.e. when the view is opened
 export function activate(context: vscode.ExtensionContext) {
-    let branchTreeProvider: branchTreeView.SemaphoreBranchProvider | undefined;
-    let tagsTreeProvider: tagsTreeView.SemaphoreTagsProvider | undefined;
-
-    createTreeDataProvider().then(provider => {
-        branchTreeProvider = provider;
-
-        if (provider) {
-            refreshTreeLoop(provider);
-        }
-    });
-
-    createTagsTreeDataProvider().then(provider => {
-        tagsTreeProvider = provider;
-        if (provider) {
-            refreshTreeLoop(provider);
-        }
-    });
+    createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider);
+    createTreeView(context, 'semaphore-ci-tags', createTagsTreeProvider);
 
     // Get the API key to register that it is set. For now, nothing needs to be done with the key
     // itself. This will make sure that the right welcome screens are shown at the right time. The
@@ -38,54 +44,69 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.executeCommand('setContext', 'semaphore-ci.initialized', true)
     );
 
-    vscode.commands.registerCommand('semaphore-ci.pickBranch', pickBranch);
-    vscode.commands.registerCommand('semaphore-ci.openLogs', openJobLogs);
-    vscode.commands.registerCommand('semaphore-ci.rerunWorkflow', rerunWorkflow);
-    vscode.commands.registerCommand('semaphore-ci.stopJob', stopJob);
+    context.subscriptions.push(
+        vscode.commands.registerCommand('semaphore-ci.pickBranch', pickBranch),
+        vscode.commands.registerCommand('semaphore-ci.openLogs', openJobLogs),
+        vscode.commands.registerCommand('semaphore-ci.rerunWorkflow', rerunWorkflow),
+        vscode.commands.registerCommand('semaphore-ci.stopJob', stopJob),
 
-    vscode.commands.registerCommand('semaphore-ci.refreshTree', () => {
-        if (branchTreeProvider) {
-            branchTreeProvider.refreshNow();
-        }
+        vscode.commands.registerCommand('semaphore-ci.refreshTree', () => {
+            for (const registration of treeViewRegistrations.values()) {
+                registration.provider.refreshNow();
+            }
+        }),
 
-        if (tagsTreeProvider) {
-            tagsTreeProvider.refreshNow();
-        }
-    });
+        vscode.commands.registerCommand('semaphore-ci.refreshBranchTree', () => {
+            treeViewRegistrations.get('semaphore-ci-current-branch')?.provider.refreshNow();
+        }),
 
-    vscode.commands.registerCommand('semaphore-ci.refreshBranchTree', () => {
-        if (branchTreeProvider) {
-            branchTreeProvider.refreshNow();
-        }
-    });
-    vscode.commands.registerCommand('semaphore-ci.refreshTagsTree', () => {
-        if (tagsTreeProvider) {
-            tagsTreeProvider.refreshNow();
-        }
-    });
+        vscode.commands.registerCommand('semaphore-ci.refreshTagsTree', () => {
+            treeViewRegistrations.get('semaphore-ci-tags')?.provider.refreshNow();
+        }),
 
-    let disposable = vscode.commands.registerCommand('semaphore-ci.setApiKey', async () => {
-        const apiKeyQuery = await vscode.window.showInputBox({
-            placeHolder: "API Key",
-            prompt: "Semaphore CI API key. Get from https://me.semaphoreci.com/account",
-        });
+        vscode.commands.registerCommand('semaphore-ci.setApiKey', async () => {
+            const apiKeyQuery = await vscode.window.showInputBox({
+                placeHolder: "API Key",
+                prompt: "Semaphore CI API key. Get from https://me.semaphoreci.com/account",
+            });
 
-        apiKey.setApiKey(apiKeyQuery);
-        createTreeDataProvider();
-    });
-    context.subscriptions.push(disposable);
+            // The user canceled the input box. Keep the current API key.
+            if (apiKeyQuery === undefined) {
+                return;
+            }
 
-    disposable = vscode.workspace.registerTextDocumentContentProvider(
-        "semaphore-ci-joblog",
-        new JobLogProvider()
+            await apiKey.setApiKey(apiKeyQuery);
+
+            // Both tree views depend on the API key: recreating them shows the new data when a key
+            // was set, and disposes the stale views when the key was unset (in which case the
+            // welcome screens are shown again).
+            await createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider);
+            await createTreeView(context, 'semaphore-ci-tags', createTagsTreeProvider);
+        }),
+
+        vscode.workspace.registerTextDocumentContentProvider(
+            "semaphore-ci-joblog",
+            new JobLogProvider()
+        )
     );
-    context.subscriptions.push(disposable);
 }
 
 /** this method is called when the extension is deactivated */
 export function deactivate() { }
 
-async function createTreeDataProvider(): Promise<branchTreeView.SemaphoreBranchProvider | undefined> {
+/** Creates a tree view together with its data provider. Returns undefined when the extension is
+ * not configured enough to show a tree: when there are no organisations configured, or when the
+ * API key is not set. */
+async function createTreeView(
+    context: vscode.ExtensionContext,
+    viewId: string,
+    createProvider: (projects: Map<types.Organisation, types.Project[]>) => treeView.SemaphoreTreeProvider
+): Promise<treeView.SemaphoreTreeProvider | undefined> {
+    // Dispose the previously created tree view for this id, if any. Whether a tree view is created
+    // at all depends on the configuration and the API key, both of which may have changed since
+    // the last time this function ran.
+    disposeTreeView(viewId);
+
     const organisations: string[] = vscode.workspace.getConfiguration("semaphore-ci").organisations;
     if (organisations.length === 0) {
         return;
@@ -98,59 +119,57 @@ async function createTreeDataProvider(): Promise<branchTreeView.SemaphoreBranchP
     }
 
     const projects = await requests.getProjects(organisations);
-    const treeProvider = new branchTreeView.SemaphoreBranchProvider(projects);
+    const treeProvider = createProvider(projects);
 
-    let treeView = vscode.window.createTreeView('semaphore-ci-current-branch', {
+    const view = vscode.window.createTreeView(viewId, {
         treeDataProvider: treeProvider
     });
 
-    treeProvider.treeview = treeView;
+    treeProvider.treeview = view;
 
-    treeView.onDidExpandElement(event => treeProvider.onExpandElement(event));
-    treeView.onDidCollapseElement(event => treeProvider.onCollapseElement(event));
+    view.onDidExpandElement(event => treeProvider.onExpandElement(event));
+    view.onDidCollapseElement(event => treeProvider.onCollapseElement(event));
+
+    // Stops the refresh loop when the tree view is recreated or the extension is deactivated.
+    const cancellation = new vscode.CancellationTokenSource();
+    context.subscriptions.push({
+        dispose: () => {
+            cancellation.cancel();
+            cancellation.dispose();
+        }
+    });
+    treeViewRegistrations.set(viewId, { provider: treeProvider, view, cancellation });
+
+    refreshTreeLoop(treeProvider, cancellation.token);
 
     return treeProvider;
 }
 
-async function createTagsTreeDataProvider(): Promise<tagsTreeView.SemaphoreTagsProvider | undefined> {
-    const organisations: string[] = vscode.workspace.getConfiguration("semaphore-ci").organisations;
-    if (organisations.length === 0) {
+/** Disposes the tree view registered for the given id, if any, and stops its refresh loop. */
+function disposeTreeView(viewId: string) {
+    const registration = treeViewRegistrations.get(viewId);
+    if (!registration) {
         return;
     }
 
-    // Don't start requesting things if the API key is not set.
-    const apiKeySet = await apiKey.isApiKeySet();
-    if (!apiKeySet) {
-        return;
-    }
-
-    const projects = await requests.getProjects(organisations);
-    const treeProvider = new tagsTreeView.SemaphoreTagsProvider(projects);
-
-    let treeView = vscode.window.createTreeView('semaphore-ci-tags', {
-        treeDataProvider: treeProvider
-    });
-
-    treeProvider.treeview = treeView;
-
-    treeView.onDidExpandElement(event => treeProvider.onExpandElement(event));
-    treeView.onDidCollapseElement(event => treeProvider.onCollapseElement(event));
-
-    return treeProvider;
+    treeViewRegistrations.delete(viewId);
+    registration.cancellation.cancel();
+    registration.cancellation.dispose();
+    registration.view.dispose();
 }
 
-async function refreshTreeLoop(provider: treeView.SemaphoreTreeProvider) {
-    while (true) {
-        let delay: number = vscode?.workspace?.getConfiguration("semaphore-ci")?.autorefreshDelay;
+async function refreshTreeLoop(provider: treeView.SemaphoreTreeProvider, cancellation: vscode.CancellationToken) {
+    while (!cancellation.isCancellationRequested) {
+        const delay: number = vscode.workspace.getConfiguration("semaphore-ci").autorefreshDelay;
 
         if (!delay) {
             // Check the setting again in 10 seconds
-            await new Promise(f => setTimeout(f, 10000));
+            await sleep(10000);
             continue;
         }
 
         if (delay > 0) {
-            await new Promise(f => setTimeout(f, delay));
+            await sleep(delay);
         }
 
         // Only refresh when the tree is not already refreshing. Otherwise this call would cancel
@@ -160,15 +179,19 @@ async function refreshTreeLoop(provider: treeView.SemaphoreTreeProvider) {
     }
 }
 
+function sleep(milliseconds: number): Promise<void> {
+    return new Promise(f => setTimeout(f, milliseconds));
+}
+
 async function pickBranch(workspaceElement: treeView.WorkspaceDirectoryTreeItem) {
     const gitRepo = workspaceElement.gitRepo;
 
-    let chosenBranch = await vscode.window.showQuickPick(getAvailableBranches(gitRepo), { canPickMany: false });
+    const chosenBranch = await vscode.window.showQuickPick(getAvailableBranches(gitRepo), { canPickMany: false });
 
     // User canceled out of the dialog
     if (chosenBranch === undefined) { return; }
 
-    let selection = chosenBranch === "Current branch" ? null : chosenBranch;
+    const selection = chosenBranch === "Current branch" ? null : chosenBranch;
     const provider = workspaceElement.provider;
 
     provider.selectedBranch[workspaceElement.workspaceFolder.name] = selection;
@@ -180,15 +203,11 @@ async function pickBranch(workspaceElement: treeView.WorkspaceDirectoryTreeItem)
  * @returns List of available branches, plus a special value "Current branch".
  */
 async function getAvailableBranches(gitRepo: simpleGit.SimpleGit): Promise<string[]> {
-    let branches = await gitRepo.branch(["--all"]);
-    console.log(branches);
-    let allBranches = branches.all;
+    const branches = await gitRepo.branch(["--all"]);
 
     // Remove the `remote/origin/` prefix from remote branches
     const rewriteRegex = /^remotes\/[^/]+\//;
-    for (let i = 0; i < allBranches.length; i++) {
-        allBranches[i] = allBranches[i].replace(rewriteRegex, "");
-    }
+    const allBranches = branches.all.map(branch => branch.replace(rewriteRegex, ""));
 
     const uniqueBranches: Set<string> = new Set(allBranches);
     return ["Current branch", ...Array.from(uniqueBranches)];
@@ -207,17 +226,16 @@ async function openJobLogs(jobElement: treeView.JobTreeItem) {
     // re-runs the request. VS Code otherwise caches the document, even when closing it in the
     // workspace.
     if (jobElement.job.status !== types.JobStatus.finished) {
-        uriParameter = `?time=${new Date().getTime()}`;
+        uriParameter = `?time=${Date.now()}`;
     }
 
     const uri = vscode.Uri.parse(
         `semaphore-ci-joblog:${organisation}/${jobElement.job.job_id}/${jobElement.job.name}.md${uriParameter}`
     );
     try {
-
         const doc = await vscode.workspace.openTextDocument(uri);
         await vscode.window.showTextDocument(doc, { preview: true });
-    } catch (e: any) {
+    } catch (e) {
         vscode.window.showErrorMessage(`Failed to get job log for ${jobElement.job.name}. See the console for a detailed error message.`);
         console.error(e);
     }
@@ -253,14 +271,12 @@ async function rerunWorkflow(pipelineElement: treeView.PipelineTreeItem) {
 }
 
 class JobLogProvider implements vscode.TextDocumentContentProvider {
-    constructor() { }
-
     provideTextDocumentContent(uri: vscode.Uri, token: vscode.CancellationToken): vscode.ProviderResult<string> {
         const pathElements = uri.path.split('/');
         const organisation = pathElements[0];
         const jobId = pathElements[1];
 
-        let promises: [Promise<types.JobDescription>, Promise<types.JobLog>] = [
+        const promises: [Promise<types.JobDescription>, Promise<types.JobLog>] = [
             requests.getJobDescription(organisation, jobId),
             requests.getJobLogs(organisation, jobId),
         ];

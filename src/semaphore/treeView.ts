@@ -6,46 +6,65 @@ import * as vscode from 'vscode';
 import * as types from './types';
 
 /** Generic class for providing tree views */
-export class SemaphoreTreeProvider {
+export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<SemaphoreTreeItem> {
     constructor(public readonly projects: Map<types.Organisation, types.Project[]>) { };
 
     // The branch selected for getting the branch tree view. When `null`, the current checked out
     // branch is chosen.
     public selectedBranch: { [workspaceName: string]: string | null } = {};
-    /** Holds the tree of items. This variable is populated by `this.buildBranchTree()` */
+    /** Holds the tree of items. This variable is populated by `buildTree()` */
     protected tree: WorkspaceDirectoryTreeItem[] | null = null;
     public treeview: vscode.TreeView<SemaphoreTreeItem> | null = null;
     protected expandedPipelines: Set<string> = new Set();
-    protected _onDidChangeTreeData:
-        vscode.EventEmitter<
-            SemaphoreTreeItem |
-            SemaphoreTreeItem[] |
-            undefined |
-            null |
-            void
-        > = new vscode.EventEmitter<SemaphoreTreeItem |
-            SemaphoreTreeItem[] |
-            undefined |
-            null |
-            void
-        >();
+    protected _onDidChangeTreeData: vscode.EventEmitter<void> = new vscode.EventEmitter<void>();
 
-    onDidChangeTreeData?:
-        vscode.Event<
-            void |
-            SemaphoreTreeItem |
-            SemaphoreTreeItem[] |
-            null |
-            undefined
-        > = this._onDidChangeTreeData.event;
+    onDidChangeTreeData?: vscode.Event<void> = this._onDidChangeTreeData.event;
     protected isRefreshing: boolean = true;
+
+    /** Gather the data for the tree view and populate `this.tree`. Implemented by subclasses. */
+    protected abstract buildTree(): Promise<void>;
 
     getTreeItem(element: SemaphoreTreeItem): vscode.TreeItem | Thenable<vscode.TreeItem> {
         return element;
     }
 
-    /** Gathers the data for the tree view and populates `this.tree` */
-    async buildTree() { };
+    getChildren(element?: SemaphoreTreeItem): vscode.ProviderResult<SemaphoreTreeItem[]> {
+        if (!element && !this.tree) {
+            // First population of the tree
+            return this.buildTree().then(() => this.getChildren(element));
+        }
+
+        if (!element) {
+            return this.tree;
+        }
+
+        if (element instanceof WorkspaceDirectoryTreeItem) {
+            return element.children;
+        }
+
+        if (element instanceof PipelineTreeItem) {
+            return this.getPipelineChildren(element);
+        }
+
+        return this.getChildrenOfCustomItem(element);
+    }
+
+    /** Tree item types that are specific to a single provider, such as tag items. Providers that
+     * have such item types should override this method to provide their children. */
+    protected getChildrenOfCustomItem(_element: SemaphoreTreeItem): vscode.ProviderResult<SemaphoreTreeItem[]> {
+        return [];
+    }
+
+    /** This case occurs when a pipeline is opened to see its details and buildTree has not
+     * downloaded that part of the tree yet: the details are then requested on demand. */
+    private async getPipelineChildren(element: PipelineTreeItem): Promise<SemaphoreTreeItem[]> {
+        if (element.children.length === 0) {
+            const children = await this.getPipelineDetails(element);
+            element.children = children;
+            return children;
+        }
+        return element.children;
+    }
 
     /** Keep track of expanded and collapsed pipelines to optimize loading
      *
@@ -66,10 +85,27 @@ export class SemaphoreTreeProvider {
      *
      * NOTE: this event does NOT always get called. Notably it doesn't when the tree view is
      * refreshing.
-    */
+     */
     public onCollapseElement(event: vscode.TreeViewExpansionEvent<SemaphoreTreeItem>) {
         if (event.element instanceof PipelineTreeItem) {
             this.expandedPipelines.delete(event.element.pipeline.ppl_id);
+        }
+    }
+
+    /** Workaround for the expand/collapse events above not always firing: due to some race
+     * condition with refreshing, those events do not always fire. This can lead to elements being
+     * expanded without us knowing about it. With this we assume that a selected item is being
+     * expanded. Details are always requested of selected pipelines.
+     */
+    protected trackSelectedPipelines() {
+        if (!this.treeview) {
+            return;
+        }
+
+        for (const selected of this.treeview.selection) {
+            if (selected instanceof PipelineTreeItem) {
+                this.expandedPipelines.add(selected.pipeline.ppl_id);
+            }
         }
     }
 
@@ -84,17 +120,16 @@ export class SemaphoreTreeProvider {
     */
     async refreshIfIdle() {
         if (!this.isRefreshing) {
-            await this.buildTree();
-            this._onDidChangeTreeData.fire();
+            await this.refreshNow();
         }
     }
 
     async getWorkspaceFolders(): Promise<WorkspaceDirectoryTreeItem[]> {
-        let workspaceFolders = vscode.workspace.workspaceFolders;
+        const workspaceFolders = vscode.workspace.workspaceFolders;
         if (!workspaceFolders || workspaceFolders.length === 0) {
             return [];
         }
-        let res: WorkspaceDirectoryTreeItem[] = [];
+        const res: WorkspaceDirectoryTreeItem[] = [];
 
         for (const workspaceFolder of workspaceFolders) {
             const gitRepo = simpleGit.default(workspaceFolder.uri.fsPath);
@@ -115,14 +150,14 @@ export class SemaphoreTreeProvider {
         const pipelineDetails =
             await requests.getPipelineDetails(organisation, element.pipeline.ppl_id);
 
-        let treeItems: SemaphoreTreeItem[] = [];
-        for (let block of pipelineDetails.blocks) {
+        const treeItems: SemaphoreTreeItem[] = [];
+        for (const block of pipelineDetails.blocks) {
             if (block.jobs.length === 0) {
                 treeItems.push(new BlockTreeItem(block));
                 continue;
             }
 
-            for (let job of block.jobs) {
+            for (const job of block.jobs) {
                 treeItems.push(new JobTreeItem(element, block, job));
             }
         }
@@ -137,15 +172,15 @@ export class SemaphoreTreeProvider {
         Promise<types.OrganisationProject | null> {
         const isRepo = await element.gitRepo.checkIsRepo();
 
-        if (!isRepo) { return Promise.resolve(null); }
+        if (!isRepo) { return null; }
 
         const remotes = await element.gitRepo.getRemotes(true);
 
-        for (let remote of remotes) {
+        for (const remote of remotes) {
             const remoteUrl = remote.refs.fetch.toLowerCase();
 
-            for (let [organisation, projects] of this.projects) {
-                for (let project of projects) {
+            for (const [organisation, projects] of this.projects) {
+                for (const project of projects) {
                     const owner = project.spec.repository.owner.toLowerCase();
                     const name = project.spec.repository.name.toLowerCase();
 
@@ -156,13 +191,13 @@ export class SemaphoreTreeProvider {
             };
         }
 
-        return Promise.resolve(null);
+        return null;
     }
 }
 
 /**
  *  Generic class for everything that's put in the tree view.
-*/
+ */
 export class SemaphoreTreeItem extends vscode.TreeItem {
 }
 
@@ -239,175 +274,110 @@ export class JobTreeItem extends SemaphoreTreeItem {
     }
 }
 
+/** Icons for jobs that have not finished yet, keyed by their status. Finished jobs are handled
+ * separately with `jobResultIcons`. */
+const jobStatusIcons: Partial<Record<types.JobStatus, string>> = {
+    [types.JobStatus.pending]: "pending.svg",
+    [types.JobStatus.queued]: "queued.svg",
+    [types.JobStatus.enqueued]: "queued.svg",
+    [types.JobStatus.running]: "running.svg",
+};
+
+const jobResultIcons: Record<types.JobResult, string> = {
+    [types.JobResult.passed]: "status-ok.svg",
+    [types.JobResult.failed]: "status-error.svg",
+    [types.JobResult.stopped]: "status-stopped.svg",
+};
+
+/** Icons for blocks that have not been done yet, keyed by their state. Done blocks are handled
+ * separately with `blockResultIcons`. */
+const blockStateIcons: Partial<Record<types.BlockState, string>> = {
+    [types.BlockState.waiting]: "queued.svg",
+    [types.BlockState.running]: "running.svg",
+    [types.BlockState.stopping]: "stopping.svg",
+};
+
+const blockResultIcons: Record<types.BlockResult, string> = {
+    [types.BlockResult.passed]: "status-ok.svg",
+    [types.BlockResult.failed]: "status-error.svg",
+    [types.BlockResult.stopped]: "status-stopped.svg",
+    // TODO: Canceled icon?
+    [types.BlockResult.canceled]: "status-stopped.svg",
+};
+
+/** Icons for pipelines that are not done yet, keyed by their state. Done pipelines are handled
+ * separately with `pipelineResultIcons`. */
+const pipelineStateIcons: Partial<Record<types.PipelineState, string>> = {
+    [types.PipelineState.pending]: "pending.svg",
+    [types.PipelineState.queuing]: "queued.svg",
+    [types.PipelineState.initializing]: "queued.svg",
+    [types.PipelineState.running]: "running.svg",
+    [types.PipelineState.stopping]: "stopping.svg",
+};
+
+const pipelineResultIcons: Record<types.PipelineResult, string> = {
+    [types.PipelineResult.passed]: "status-ok.svg",
+    [types.PipelineResult.failed]: "status-error.svg",
+    [types.PipelineResult.stopped]: "status-stopped.svg",
+    // TODO: Canceled icon?
+    [types.PipelineResult.canceled]: "status-stopped.svg",
+};
+
 /** Job status/result to icon */
 function jobToIcon(job: types.Job): vscode.IconPath {
-    let iconName: string;
+    const errorDescription = `job icon for job state ${job.status}/${job.result}`;
 
-    switch (job.status) {
-        case types.JobStatus.pending: {
-            iconName = "pending.svg";
-            break;
-        }
-        case types.JobStatus.queued: {
-            iconName = "queued.svg";
-            break;
-        }
-        case types.JobStatus.enqueued: {
-            iconName = "queued.svg";
-            break;
-        }
-        case types.JobStatus.running: {
-            iconName = "running.svg";
-            break;
-        }
-        case types.JobStatus.finished: {
-            switch (job.result) {
-                case types.JobResult.passed: {
-                    iconName = "status-ok.svg";
-                    break;
-                }
-                case types.JobResult.failed: {
-                    iconName = "status-error.svg";
-                    break;
-                }
-                case types.JobResult.stopped: {
-                    iconName = "status-stopped.svg";
-                    break;
-                }
-            };
-        }
-    }
-    if (!iconName) {
-        vscode.window.showErrorMessage(
-            `Could not generate job icon for job state ${job.status}/${job.result}`
-        );
-        iconName = "pending.svg";
+    if (job.status === types.JobStatus.finished) {
+        return iconOrFallback(jobResultIcons[job.result], errorDescription);
     }
 
-    return resource(iconName);
+    return iconOrFallback(jobStatusIcons[job.status], errorDescription);
 }
 
-/** Use the block state and status to produce an icon */
-function blockToIcon(
-    block: types.Block): vscode.IconPath {
-    let iconName: string;
+/** Use the block state and result to produce an icon */
+function blockToIcon(block: types.Block): vscode.IconPath {
+    const errorDescription = `block icon for block state ${block.state}/${block.result}`;
 
-    switch (block.state) {
-        case types.BlockState.waiting: {
-            iconName = "queued.svg";
-            break;
-        }
-        case types.BlockState.running: {
-            iconName = "running.svg";
-            break;
-        }
-        case types.BlockState.stopping: {
-            iconName = "stopping.svg";
-            break;
-        }
-        case types.BlockState.done: {
-            if (!block.result) {
-                iconName = "status-error.svg";
-                break;
-            }
-
-            switch (block.result) {
-                case types.BlockResult.passed: {
-                    if (block.result_reason === 'skipped') {
-                        iconName = 'status-skipped.svg';
-                    } else {
-                        iconName = "status-ok.svg";
-                    }
-                    break;
-                }
-                case types.BlockResult.stopped: {
-                    iconName = "status-stopped.svg";
-                    break;
-                }
-                case types.BlockResult.canceled: {
-                    // TODO: Canceled icon?
-                    iconName = "status-stopped.svg";
-                    break;
-                }
-                case types.BlockResult.failed: {
-                    iconName = "status-error.svg";
-                    break;
-                }
-            }
-            break;
-        }
+    if (block.state !== types.BlockState.done) {
+        return iconOrFallback(blockStateIcons[block.state], errorDescription);
     }
 
-    if (!iconName) {
-        vscode.window.showErrorMessage(
-            `Could not generate block icon for block state ${block.state}/${block.result}`
-        );
-        iconName = "pending.svg";
+    // A done block without a result is an error.
+    if (!block.result) {
+        return resource("status-error.svg");
     }
 
-    return resource(iconName);
+    // A passed block may also have been skipped.
+    if (block.result === types.BlockResult.passed && block.result_reason === 'skipped') {
+        return resource("status-skipped.svg");
+    }
+
+    return iconOrFallback(blockResultIcons[block.result], errorDescription);
 }
 
 /** Pipeline status icon from state and result */
 function stateAndResultToIcon(
     state: types.PipelineState,
     result: types.PipelineResult | undefined): vscode.IconPath {
-    let iconName: string;
+    const errorDescription = `pipeline icon for pipeline state ${state}/${result}`;
 
-    switch (state) {
-        case types.PipelineState.pending: {
-            iconName = "pending.svg";
-            break;
-        }
-        case types.PipelineState.queuing: {
-            iconName = "queued.svg";
-            break;
-        }
-        case types.PipelineState.initializing: {
-            iconName = "queued.svg";
-            break;
-        }
-        case types.PipelineState.running: {
-            iconName = "running.svg";
-            break;
-        }
-        case types.PipelineState.stopping: {
-            iconName = "stopping.svg";
-            break;
-        }
-        case types.PipelineState.done: {
-            if (!result) {
-                iconName = "status-error.svg";
-                break;
-            }
-
-            switch (result) {
-                case types.PipelineResult.passed: {
-                    iconName = "status-ok.svg";
-                    break;
-                }
-                case types.PipelineResult.stopped: {
-                    iconName = "status-stopped.svg";
-                    break;
-                }
-                case types.PipelineResult.canceled: {
-                    // TODO: Canceled icon?
-                    iconName = "status-stopped.svg";
-                    break;
-                }
-                case types.PipelineResult.failed: {
-                    iconName = "status-error.svg";
-                    break;
-                }
-            }
-            break;
-        }
+    if (state !== types.PipelineState.done) {
+        return iconOrFallback(pipelineStateIcons[state], errorDescription);
     }
 
+    // A done pipeline without a result is an error.
+    if (!result) {
+        return resource("status-error.svg");
+    }
+
+    return iconOrFallback(pipelineResultIcons[result], errorDescription);
+}
+
+/** Resolve an icon name to an icon path. When no icon could be determined, show an error and fall
+ * back to the pending icon. */
+function iconOrFallback(iconName: string | undefined, errorDescription: string): vscode.IconPath {
     if (!iconName) {
-        vscode.window.showErrorMessage(
-            `Could not generate pipeline icon for pipeline state ${state}/${result}`
-        );
+        vscode.window.showErrorMessage(`Could not generate ${errorDescription}`);
         iconName = "pending.svg";
     }
 

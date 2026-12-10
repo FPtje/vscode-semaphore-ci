@@ -3,25 +3,18 @@ import { v4 as uuidv4 } from 'uuid';
 
 import * as types from './types';
 import * as apiKey from './apiKey';
-import { Workflow } from './types';
 
 /** Get the projects belonging to the list of organisations as configured in the settings. */
 export async function getProjects(organisations: types.Organisation[]): Promise<Map<types.Organisation, types.Project[]>> {
-    let promises: Promise<void>[] = [];
+    const organisationProjectMap = new Map<types.Organisation, types.Project[]>();
 
-    let organisationProjectMap = new Map<string, types.Project[]>;
-
-    organisations.forEach(organisation => {
-        let promise = semaphoreGet<types.Project[]>(baseUrl(organisation, ResourceName.projects));
-        promises.push(promise.then(response => {
-            organisationProjectMap.set(organisation, response.data);
-        }));
-    });
-
-    await Promise.all(promises);
+    await Promise.all(organisations.map(async organisation => {
+        const response = await semaphoreGet<types.Project[]>(baseUrl(organisation, ResourceName.projects));
+        organisationProjectMap.set(organisation, response.data);
+    }));
 
     return organisationProjectMap;
-};
+}
 
 /** Get the pipelines belonging to a given organisation's project and branch */
 export async function getPipelines(organisation: types.Organisation, projectId: string, branchName: string):
@@ -80,8 +73,8 @@ export async function rerunWorkflow(organisation: types.Organisation, workflowId
     await semaphorePost(url, { request_token: requestToken });
 }
 
-/** Getting tags is a little tricky. We need to get an HTML subpage and filter out the tags from
- * there. */
+/** Getting tags is a little tricky. The API does not expose tags directly, so we get all
+ * workflows and filter out the ones that refer to a tag. */
 export async function getTags(organisation: types.Organisation, projectId: string): Promise<types.TagReference[]> {
     const base = baseUrl(organisation, ResourceName.workflows);
     // Passing the git_ref_type and type does not actually have effect. After some research, I found
@@ -90,21 +83,14 @@ export async function getTags(organisation: types.Organisation, projectId: strin
     //
     // If this is ever fixed, this code _should_ automatically Just Work
     const url = `${base}?project_id=${projectId}&git_ref_type=tag&type=tag`;
-    let response;
-    let result: types.TagReference[] = [];
-    response = await semaphoreGet<Workflow[]>(url);
+    const response = await semaphoreGet<types.Workflow[]>(url);
     const tagPrefix = "refs/tags/";
 
-    response.data.forEach((workflow: Workflow) => {
-        if (!workflow.branch_name.startsWith(tagPrefix)) {
-            return;
-        }
-
-        const tagName = workflow.branch_name.substring(tagPrefix.length);
-        result.push(new types.TagReference(tagName, workflow.branch_id));
-    });
-
-    return result;
+    return response.data
+        .filter((workflow: types.Workflow) => workflow.branch_name.startsWith(tagPrefix))
+        .map(workflow => new types.TagReference(
+            workflow.branch_name.substring(tagPrefix.length),
+            workflow.branch_id));
 }
 
 /** Kinds of resources that can be accessed through the semaphore API */
@@ -121,46 +107,36 @@ function baseUrl(organisation: types.Organisation, resourceName: ResourceName): 
     return `https://${organisation}.semaphoreci.com/api/v1alpha/${resourceName}`;
 }
 
-async function semaphoreGet<T = any>(url: string, params: object = {}):
-    Promise<AxiosResponse<T, any>> {
+/** The headers used for all requests to the Semaphore API. */
+async function authHeaders(): Promise<Record<string, string>> {
     const key = await apiKey.getApiKey();
 
-    return retryRequest(() => axios.get<T>(
-        url,
-        {
-            headers: {
-                authorization: `Token ${key}`,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
-                "Content-Type": "application/json",
-                // eslint-disable-next-line @typescript-eslint/naming-convention
-                "User-Agent": "SemaphoreCI v2.0 Client"
-            },
-            params: params
-        })
-    );
-};
+    return {
+        authorization: `Token ${key}`,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        "Content-Type": "application/json",
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        "User-Agent": "SemaphoreCI v2.0 Client"
+    };
+}
+
+async function semaphoreGet<T = any>(url: string, params: object = {}):
+    Promise<AxiosResponse<T, any>> {
+    const headers = await authHeaders();
+
+    return retryRequest(() => axios.get<T>(url, { headers, params: params }));
+}
 
 async function semaphorePost<T = any>(url: string, params: object = {}):
     Promise<AxiosResponse<T, any>> {
-    const key = await apiKey.getApiKey();
+    const headers = await authHeaders();
 
-    return retryRequest(() => axios.post<T>(
-        url, undefined, {
-        headers: {
-            authorization: `Token ${key}`,
-            // eslint-disable-next-line @typescript-eslint/naming-convention
-            "Content-Type": "application/json",
-
-            // eslint-disable-next-line @typescript-eslint/naming-convention
-            "User-Agent": "SemaphoreCI v2.0 Client",
-        },
-        params: params
-    })
-    );
-};
+    return retryRequest(() => axios.post<T>(url, undefined, { headers, params: params }));
+}
 
 
-/** Semaphore's API often give HTTP 5XX errors. These can be retried. */
+/** Semaphore's API often give HTTP 5XX errors. These can be retried. Client errors (4XX) are not
+ * retried, since retrying them would just produce the same error again. */
 async function retryRequest(
     runRequest: () => Promise<AxiosResponse<any>>,
     retryAmount: number = 10):
@@ -169,32 +145,37 @@ async function retryRequest(
     let retryCount: number = retryAmount;
 
     function catchError(error: AxiosError): Promise<AxiosResponse<any>> {
+        // When the error is specifically 401, it is very likely that the API key is incorrect.
+        // Show a welcome screen to explain that situation.
+        if (error.response?.status === 401) {
+            apiKey.markApiKeyIncorrect(true);
+        }
+
+        if (!isRetryable(error) || retryCount < 1) {
+            return Promise.reject(error);
+        }
+
         retryCount -= 1;
 
-        const requestSummary = `${error.request.method} ${error.request.host}${error.request.path}`;
-        let response = error.response;
+        const requestSummary = `${error.request?.method} ${error.request?.host}${error.request?.path}`;
+        console.log(
+            `Request ${requestSummary} failed: ${error.message}. ` +
+            `Retrying, ${retryCount} attempts left.`
+        );
 
-        if (!response) {
-            console.log(`Request ${requestSummary} failed: ${error.message}`);
-        } else {
-            // When the error is specifically 401, we can retry, but it is very likely that the API
-            // key is incorrect. Show a welcome screen to explain that situation.
-            if (response.status === 401) {
-                apiKey.markApiKeyIncorrect(true);
-            }
-            console.log(
-                `Request ${requestSummary} failed with status code ${response.status}. ` + `
-                Retrying, ${retryCount} attempts left.`
-            );
-        }
-
-        if (retryCount >= 1) {
-            return runRequest().catch(catchError);
-        }
-        else {
-            return runRequest();
-        }
+        return runRequest().catch(catchError);
     }
 
     return runRequest().catch(catchError);
+}
+
+/** Whether a failed request is worth retrying: network errors and server errors (5XX) might
+ * succeed on a second attempt, but client errors (4XX) will not. */
+function isRetryable(error: AxiosError): boolean {
+    // No response means the request never reached the server, e.g. due to a network error.
+    if (!error.response) {
+        return true;
+    }
+
+    return error.response.status >= 500;
 }

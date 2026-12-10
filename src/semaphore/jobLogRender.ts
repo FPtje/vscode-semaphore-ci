@@ -3,7 +3,7 @@ import formatDuration = require('format-duration');
 import * as types from './types';
 
 /** Render a job log to a nice string */
-export function renderJobLog(organisation: string, jobDescription: types.JobDescription, jobLog: types.JobLog): string {
+export function renderJobLog(organisation: types.Organisation, jobDescription: types.JobDescription, jobLog: types.JobLog): string {
     const outputFormat = eventsToOutputFormat(jobLog.events);
     const sortedByDuration = [...outputFormat].sort((l, r) => r.duration - l.duration);
     const topTenDuration = sortedByDuration.slice(0, 10);
@@ -12,7 +12,7 @@ export function renderJobLog(organisation: string, jobDescription: types.JobDesc
 }
 
 function eventsToOutputFormat(events: types.JobLogEvent[]): OutputFormat {
-    let commands: CommandFormat[] = [];
+    const commands: CommandFormat[] = [];
     const initialCommand: CommandFormat = {
         command: "",
         duration: 0,
@@ -58,7 +58,7 @@ function eventsToOutputFormat(events: types.JobLogEvent[]): OutputFormat {
                 currentOutput = [];
                 break;
             }
-            case types.JobLogEventType.JobStarted: {
+            case types.JobLogEventType.jobStarted: {
                 // ignore, job info is visible in other places.
                 break;
             }
@@ -109,30 +109,28 @@ function formatCommandOutput(commandOutput: string[]): string {
  * intermediate statuses if not filtered.
  */
 function stripRewrittenLines(output: string): string {
-    let split = output.split('\n');
+    return output.split('\n').map(stripLineRewrites).join('\n');
+}
 
-    for (let index = 0; index < split.length; index++) {
-        let line = split[index];
-        const lastIndex = line.lastIndexOf('\r');
+/** Reduce a single line to its last written state: everything up to and
+ * including the last carriage return is overwritten by what comes after it. */
+function stripLineRewrites(line: string): string {
+    const lastCarriageReturn = line.lastIndexOf('\r');
 
-        // Carriage return not found
-        if (lastIndex === -1) {
-            continue;
-        }
-
-        // Carriage return is found as the last character. Remove the last carriage return from the
-        // line and re-run the iteration. That way, the last printed line will be shown.
-        if (lastIndex === line.length - 1) {
-            split[index] = line.substring(0, line.length - 1); // remove last character
-            index = index - 1;
-            // Carriage return is found anywhere else: remove everything up to and including that
-            // carriage return.
-        } else {
-            split[index] = line.substring(lastIndex + 1);
-        }
+    // Carriage return not found
+    if (lastCarriageReturn === -1) {
+        return line;
     }
 
-    return split.join('\n');
+    // The line ends with a carriage return: the last written state is the line
+    // without that carriage return, which may itself end with another one.
+    if (lastCarriageReturn === line.length - 1) {
+        return stripLineRewrites(line.slice(0, -1));
+    }
+
+    // Carriage return is found anywhere else: remove everything up to and
+    // including that carriage return.
+    return line.slice(lastCarriageReturn + 1);
 }
 
 /** Pretty print the output format */
@@ -180,7 +178,7 @@ type CommandFormat = {
     output?: string,
 };
 
-function renderJobDescription(organisation: string, jobDescription: types.JobDescription): string {
+function renderJobDescription(organisation: types.Organisation, jobDescription: types.JobDescription): string {
     const startTime = parseInt(jobDescription.metadata.start_time, 10);
     const rows: [string, string][] = [
         ["Job id", jobDescription.metadata.id],
@@ -210,7 +208,7 @@ function renderJobDescription(organisation: string, jobDescription: types.JobDes
 
 /** Render the top n command durations. Used to see which commands took the most time. */
 function renderTopDurations(commands: CommandFormat[]): string {
-    let rendered: string[] = [
+    const rendered: string[] = [
         "## Commands that took the longest",
         ""
     ];
