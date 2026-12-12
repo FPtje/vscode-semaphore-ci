@@ -9,6 +9,7 @@ import { initResources } from './treeView/icons';
 import { SemaphoreTagsProvider } from './treeView/tagsTreeProvider';
 import { BRANCH_VIEW_ID, TAGS_VIEW_ID, TreeViews } from './treeView/treeViews';
 import { log } from './util/log';
+import { BranchSelection } from './workspace/branchSelection';
 
 // this method is called when the extension is activated, i.e. when the view is opened
 export async function activate(context: vscode.ExtensionContext) {
@@ -19,8 +20,9 @@ export async function activate(context: vscode.ExtensionContext) {
     // The returned promise finishes once an API key from an older version has been migrated.
     const apiKeyInitialized = apiKey.initApiKey(context);
 
+    const branchSelection = new BranchSelection();
     const treeViews = new TreeViews({
-        [BRANCH_VIEW_ID]: (projects) => new SemaphoreBranchProvider(projects),
+        [BRANCH_VIEW_ID]: (projects) => new SemaphoreBranchProvider(projects, branchSelection),
         [TAGS_VIEW_ID]: (projects) => new SemaphoreTagsProvider(projects),
     });
     const jobLogProvider = new JobLogProvider();
@@ -29,7 +31,8 @@ export async function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(
         // Stops the refresh loops when the extension is deactivated.
         treeViews,
-        ...registerCommands(treeViews),
+        branchSelection,
+        ...registerCommands(treeViews, branchSelection),
 
         vscode.workspace.onDidChangeConfiguration((event) => {
             // Which projects the tree views show depends on the organisations. The refresh delay

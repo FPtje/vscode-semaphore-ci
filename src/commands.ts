@@ -14,12 +14,16 @@ import {
 } from './treeView/treeItems';
 import { BRANCH_VIEW_ID, TAGS_VIEW_ID, TreeViews } from './treeView/treeViews';
 import { log, showErrorWithLog } from './util/log';
+import { BranchSelection } from './workspace/branchSelection';
 
 /** The quick pick entry that goes back to showing the checked out branch. */
 const CURRENT_BRANCH = 'Current branch';
 
 /** Registers the extension's commands. */
-export function registerCommands(treeViews: TreeViews): vscode.Disposable[] {
+export function registerCommands(
+    treeViews: TreeViews,
+    branchSelection: BranchSelection,
+): vscode.Disposable[] {
     const register = vscode.commands.registerCommand;
 
     return [
@@ -28,7 +32,12 @@ export function registerCommands(treeViews: TreeViews): vscode.Disposable[] {
         register('semaphore-ci.refreshBranchTree', () => treeViews.refresh(BRANCH_VIEW_ID)),
         register('semaphore-ci.refreshTagsTree', () => treeViews.refresh(TAGS_VIEW_ID)),
 
-        register('semaphore-ci.pickBranch', treeItemCommand('Pick branch', pickBranch)),
+        register(
+            'semaphore-ci.pickBranch',
+            treeItemCommand('Pick branch', (item: WorkspaceDirectoryTreeItem) =>
+                pickBranch(item, branchSelection),
+            ),
+        ),
         register('semaphore-ci.openLogs', treeItemCommand('Open job logs', openJobLogs)),
         register(
             'semaphore-ci.openTestReport',
@@ -101,7 +110,10 @@ async function setApiKey(treeViews: TreeViews) {
     await treeViews.recreateAll();
 }
 
-async function pickBranch(workspaceElement: WorkspaceDirectoryTreeItem) {
+async function pickBranch(
+    workspaceElement: WorkspaceDirectoryTreeItem,
+    branchSelection: BranchSelection,
+) {
     const chosenBranch = await vscode.window.showQuickPick(
         getAvailableBranches(workspaceElement.gitRepo),
         { canPickMany: false },
@@ -112,10 +124,11 @@ async function pickBranch(workspaceElement: WorkspaceDirectoryTreeItem) {
         return;
     }
 
-    await workspaceElement.provider.selectBranch(
+    branchSelection.set(
         workspaceElement.workspaceFolder.name,
         chosenBranch === CURRENT_BRANCH ? null : chosenBranch,
     );
+    await workspaceElement.provider.refreshNow();
 }
 
 /**
