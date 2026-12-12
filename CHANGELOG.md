@@ -5,6 +5,26 @@ All notable changes to the "semaphoreci" extension will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] -- 26-12-12
+
+### Added
+
+- The tree view shows the test results of each pipeline. Expand the test results to see the totals and the failed tests.
+- Select a failed test to open its failure messages.
+- Push the "Open test report" button to open the full test report.
+- The extension writes log messages to the "Semaphore CI" output channel.
+
+### Changed
+
+- More reponsive job log button: a "loading" document opens immediately. The job logs replace it when they are available.
+- The extension now keeps the API key in the VS Code secret storage (the keychain of your operating system).
+- You must use VS Code 1.120.0 or later.
+
+### Fixed
+
+- The tree views continue to operate after you reset the API key.
+- Upgraded dependencies and tooling, to bring this extension to the latest standard.
+
 ## [0.6.2] -- 26-06-14
 
 ### Added
