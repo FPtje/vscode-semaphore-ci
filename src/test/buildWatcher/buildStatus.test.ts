@@ -68,9 +68,9 @@ suite('Build watcher', () => {
         assert.deepStrictEqual(finishedSince(undefined, 'main', [failed('a')]), []);
     });
 
-    test('this test always fails!', () => {
-        assert.strictEqual(true, false);
-    });
+    // test('this test always fails!', () => {
+    //     assert.strictEqual(true, false);
+    // });
 
     test('A pipeline that was running and is now done has finished', () => {
         const previous = takeSnapshot('main', [running('b'), passed('a')]);
