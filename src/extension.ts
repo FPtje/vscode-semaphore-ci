@@ -7,6 +7,7 @@ import * as tagsTreeView from './semaphore/tagsTreeView';
 import * as jobLogProvider from './semaphore/jobLogProvider';
 import { log, showErrorWithLog } from './semaphore/log';
 import * as requests from './semaphore/requests';
+import * as testReportProvider from './semaphore/testReportProvider';
 import * as treeView from './semaphore/treeView';
 import * as types from './semaphore/types';
 
@@ -45,12 +46,15 @@ export async function activate(context: vscode.ExtensionContext) {
     // The returned promise finishes once an API key from an older version has been migrated.
     const apiKeyInitialized = apiKey.initApiKey(context);
     const jobLogContentProvider = new jobLogProvider.JobLogProvider();
+    const testReportContentProvider = new testReportProvider.TestReportProvider();
 
     context.subscriptions.push(
         vscode.commands.registerCommand('semaphore-ci.pickBranch', pickBranch),
         vscode.commands.registerCommand('semaphore-ci.openLogs', openJobLogs),
         vscode.commands.registerCommand('semaphore-ci.rerunWorkflow', rerunWorkflow),
         vscode.commands.registerCommand('semaphore-ci.stopJob', stopJob),
+        vscode.commands.registerCommand('semaphore-ci.openTestReport', openTestReport),
+        vscode.commands.registerCommand('semaphore-ci.openTestFailure', openTestFailure),
 
         vscode.commands.registerCommand('semaphore-ci.refreshTree', () => {
             for (const registration of treeViewRegistrations.values()) {
@@ -99,6 +103,12 @@ export async function activate(context: vscode.ExtensionContext) {
         vscode.workspace.registerTextDocumentContentProvider(
             jobLogProvider.JOB_LOG_SCHEME,
             jobLogContentProvider,
+        ),
+
+        testReportContentProvider,
+        vscode.workspace.registerTextDocumentContentProvider(
+            testReportProvider.TEST_REPORT_SCHEME,
+            testReportContentProvider,
         ),
 
         // Stops the refresh loops when the extension is deactivated.
@@ -307,6 +317,37 @@ async function openJobLogs(jobElement: treeView.JobTreeItem) {
     } catch (e) {
         log().error(`Failed to get job log for ${jobElement.job.name}:`, e);
         showErrorWithLog(`Failed to get job log for ${jobElement.job.name}.`);
+    }
+}
+
+async function openTestReport(element: treeView.TestResultsTreeItem) {
+    if (!element) {
+        log().warn(
+            'open test report button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.',
+        );
+        return;
+    }
+
+    await openReadonlyDocument(testReportProvider.testReportUri(element.target), 'test report');
+}
+
+async function openTestFailure(element: treeView.TestCaseTreeItem) {
+    if (!element) {
+        return;
+    }
+
+    const uri = testReportProvider.testFailureUri(element.target, element.failure.test);
+    await openReadonlyDocument(uri, `test failure of ${element.failure.test.name}`);
+}
+
+/** Open a document of one of the extension's content providers in a preview editor. */
+async function openReadonlyDocument(uri: vscode.Uri, description: string) {
+    try {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        await vscode.window.showTextDocument(doc, { preview: true });
+    } catch (e) {
+        log().error(`Failed to open the ${description}:`, e);
+        showErrorWithLog(`Failed to open the ${description}.`);
     }
 }
 

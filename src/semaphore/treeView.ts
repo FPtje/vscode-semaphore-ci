@@ -2,7 +2,14 @@ import * as requests from './requests';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import * as vscode from 'vscode';
 
+import { log } from './log';
+import * as testReportProvider from './testReportProvider';
+import * as testReportRender from './testReportRender';
+import * as testResults from './testResults';
 import * as types from './types';
+
+/** The most failed tests shown under a pipeline's test results. The report document shows all. */
+const MAX_FAILED_TESTS_IN_TREE = 100;
 
 /** Generic class for providing tree views */
 export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<SemaphoreTreeItem> {
@@ -45,6 +52,10 @@ export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<S
             return this.getPipelineChildren(element);
         }
 
+        if (element instanceof TestResultsTreeItem) {
+            return this.getTestResultsChildren(element);
+        }
+
         return this.getChildrenOfCustomItem(element);
     }
 
@@ -65,6 +76,91 @@ export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<S
             return children;
         }
         return element.children;
+    }
+
+    /** The test results are only downloaded once their tree item is expanded, as that takes a
+     * few requests per pipeline. */
+    private async getTestResultsChildren(
+        element: TestResultsTreeItem,
+    ): Promise<SemaphoreTreeItem[]> {
+        const target = element.target;
+        const hadReport = element.report !== undefined;
+        // The report document explains errors in more detail than fits in the tree.
+        const openReport: vscode.Command = {
+            title: 'Open test report',
+            command: 'semaphore-ci.openTestReport',
+            arguments: [element],
+        };
+
+        let report: types.TestReport | null;
+        try {
+            report = await testResults.getPipelineTestReport(
+                target.organisation,
+                target.workflowId,
+                target.pipelineId,
+            );
+        } catch (error) {
+            if (error instanceof requests.ArtifactsApiDisabledError) {
+                // Not logged: requests already stopped asking, but the tree still refreshes often.
+                element.description = 'unavailable';
+                return [
+                    new TestResultsMessageTreeItem(
+                        'Artifacts API not enabled',
+                        `${error.message} The extension reads test results through the artifacts API.`,
+                        openReport,
+                        'ask Semaphore support to enable it',
+                    ),
+                ];
+            }
+
+            log().error(`Failed to get the test results of pipeline ${target.pipelineId}:`, error);
+            return [
+                new TestResultsMessageTreeItem(
+                    'Could not load test results',
+                    `${error}`,
+                    openReport,
+                    'click for details',
+                ),
+            ];
+        }
+
+        element.setReport(report);
+        // The description and icon of the item itself change once the report is in. Items made
+        // after this get the report from the cache straight away, so this fires only once.
+        if (!hadReport) {
+            this._onDidChangeTreeData.fire();
+        }
+
+        if (report === null) {
+            return [
+                new TestResultsMessageTreeItem(
+                    'No test results published',
+                    testReportProvider.TEST_RESULTS_SETUP_HELP,
+                    {
+                        title: 'Open documentation',
+                        command: 'vscode.open',
+                        arguments: [vscode.Uri.parse(testReportProvider.TEST_RESULTS_DOCS_URL)],
+                    },
+                ),
+            ];
+        }
+
+        const failures = testReportRender.failedTests(report);
+        const items: SemaphoreTreeItem[] = failures
+            .slice(0, MAX_FAILED_TESTS_IN_TREE)
+            .map((failure) => new TestCaseTreeItem(target, failure));
+
+        if (failures.length > MAX_FAILED_TESTS_IN_TREE) {
+            items.push(
+                new TestResultsMessageTreeItem(
+                    `${failures.length - MAX_FAILED_TESTS_IN_TREE} more failed tests`,
+                    'Open the test report to see all failed tests.',
+                    openReport,
+                ),
+            );
+        }
+
+        return items;
     }
 
     /** Keep track of expanded and collapsed pipelines to optimize loading
@@ -156,7 +252,7 @@ export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<S
             element.pipeline.ppl_id,
         );
 
-        const treeItems: SemaphoreTreeItem[] = [];
+        const treeItems: SemaphoreTreeItem[] = [new TestResultsTreeItem(element)];
         for (const block of pipelineDetails.blocks) {
             if (block.jobs.length === 0) {
                 treeItems.push(new BlockTreeItem(block));
@@ -280,6 +376,89 @@ export class JobTreeItem extends SemaphoreTreeItem {
                 this.contextValue = 'semaphoreJobRunning';
             }
         }
+    }
+}
+
+/** Shows the test results of a pipeline: a summary in its description, and the failed tests as
+ * its children. */
+export class TestResultsTreeItem extends SemaphoreTreeItem {
+    public readonly target: testReportProvider.TestReportTarget;
+    /** The report, once loaded. `null` when the pipeline has no test results. */
+    public report: types.TestReport | null | undefined;
+
+    constructor(public readonly parent: PipelineTreeItem) {
+        super('Test results', vscode.TreeItemCollapsibleState.Collapsed);
+        this.contextValue = 'semaphoreTestResults';
+        this.iconPath = new vscode.ThemeIcon('beaker');
+
+        const pipeline = parent.pipeline;
+        this.target = {
+            organisation: parent.project.organisation,
+            workflowId: pipeline.wf_id,
+            pipelineId: pipeline.ppl_id,
+            running: pipeline.state !== types.PipelineState.done,
+        };
+
+        // When the report was loaded before, show it right away. Without this, every refresh of
+        // the tree would reset the description.
+        const cached = testResults.getCachedTestReport(pipeline.ppl_id);
+        if (cached !== undefined) {
+            this.setReport(cached);
+        }
+    }
+
+    setReport(report: types.TestReport | null) {
+        this.report = report;
+
+        if (report === null) {
+            this.description = 'none published';
+            this.iconPath = new vscode.ThemeIcon('beaker');
+            return;
+        }
+
+        const summary = testReportRender.totals(report);
+        this.description = testReportRender.describeTotals(summary);
+        this.iconPath = resource(
+            summary.failed + summary.error > 0 ? 'status-error.svg' : 'status-ok.svg',
+        );
+    }
+}
+
+/** A failed test in the test results of a pipeline. Clicking it opens the failure. */
+export class TestCaseTreeItem extends SemaphoreTreeItem {
+    constructor(
+        public readonly target: testReportProvider.TestReportTarget,
+        public readonly failure: testReportRender.FailedTest,
+    ) {
+        super(failure.test.name, vscode.TreeItemCollapsibleState.None);
+        this.description = failure.suiteName;
+        this.iconPath = resource('status-error.svg');
+        this.contextValue = 'semaphoreTestCase';
+
+        const problem = failure.test.failure ?? failure.test.error;
+        const tooltip = new vscode.MarkdownString();
+        tooltip.appendText(failure.test.name);
+        if (problem?.message) {
+            tooltip.appendCodeblock(problem.message);
+        }
+        this.tooltip = tooltip;
+
+        this.command = {
+            title: 'Open test failure',
+            command: 'semaphore-ci.openTestFailure',
+            arguments: [this],
+        };
+    }
+}
+
+/** An informational message under a pipeline's test results, such as when there are none. */
+export class TestResultsMessageTreeItem extends SemaphoreTreeItem {
+    constructor(label: string, tooltip: string, command?: vscode.Command, description?: string) {
+        super(label, vscode.TreeItemCollapsibleState.None);
+        this.description = description;
+        this.tooltip = tooltip;
+        this.iconPath = new vscode.ThemeIcon('info');
+        this.command = command;
     }
 }
 

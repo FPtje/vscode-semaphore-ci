@@ -119,6 +119,131 @@ export async function getTags(
         );
 }
 
+/** List the direct children of a directory in the artifact store. Returns an empty list when the
+ * directory does not exist. */
+export async function listArtifacts(
+    location: types.ArtifactLocation,
+): Promise<types.ArtifactEntry[]> {
+    const url = baseUrl(location.organisation, ResourceName.artifacts);
+    const params: Record<string, string> = {
+        scope: location.scope,
+        scope_id: location.scopeId,
+    };
+    if (location.path !== '') {
+        params.path = location.path;
+    }
+
+    try {
+        const response = await artifactsGet<types.ArtifactListResponse>(
+            location.organisation,
+            url,
+            params,
+        );
+        return response.data.artifacts ?? [];
+    } catch (error) {
+        if (isNotFound(error)) {
+            return [];
+        }
+        throw error;
+    }
+}
+
+/** Get a signed URL for a single artifact file. The signed URL can be requested without the API
+ * key. Rejects with an HTTP/404 error when the file does not exist. */
+export async function getArtifactSignedUrl(
+    location: types.ArtifactLocation,
+    method: 'GET' | 'HEAD' = 'GET',
+): Promise<string> {
+    const base = baseUrl(location.organisation, ResourceName.artifacts);
+    const url = `${base}/signed_url`;
+
+    const response = await artifactsGet<types.ArtifactSignedUrlResponse>(
+        location.organisation,
+        url,
+        {
+            scope: location.scope,
+            scope_id: location.scopeId,
+            path: location.path,
+            method,
+        },
+    );
+
+    const item = response.data.items?.[0];
+    if (!item) {
+        throw new Error(`No signed URL returned for artifact ${location.path}`);
+    }
+    return item.url;
+}
+
+/** Thrown when an organisation does not have the artifacts API. Semaphore enables it per
+ * organisation, on request through its support. */
+export class ArtifactsApiDisabledError extends Error {
+    constructor(public readonly organisation: types.Organisation) {
+        super(
+            `The artifacts API is not enabled for the Semaphore organisation "${organisation}". ` +
+                'Semaphore support can enable it.',
+        );
+        this.name = 'ArtifactsApiDisabledError';
+    }
+}
+
+/** How long to stop asking an organisation without the artifacts API. After this, it is tried
+ * again, in case support enabled it in the meantime. */
+const ARTIFACTS_API_DISABLED_RECHECK_MS = 10 * 60_000;
+
+/** Organisations found to not have the artifacts API, with the time that was found. */
+const artifactsApiDisabledAt = new Map<types.Organisation, number>();
+
+/** GET request to the artifacts API. Rejects with `ArtifactsApiDisabledError` when the
+ * organisation does not have the artifacts API, without making a request if that was found
+ * recently. */
+async function artifactsGet<T>(
+    organisation: types.Organisation,
+    url: string,
+    params: object,
+): Promise<AxiosResponse<T, any>> {
+    const disabledAt = artifactsApiDisabledAt.get(organisation);
+    if (disabledAt !== undefined && Date.now() - disabledAt < ARTIFACTS_API_DISABLED_RECHECK_MS) {
+        throw new ArtifactsApiDisabledError(organisation);
+    }
+
+    try {
+        const response = await semaphoreGet<T>(url, params);
+        artifactsApiDisabledAt.delete(organisation);
+        return response;
+    } catch (error) {
+        if (isArtifactsApiDisabled(error)) {
+            artifactsApiDisabledAt.set(organisation, Date.now());
+            throw new ArtifactsApiDisabledError(organisation);
+        }
+        throw error;
+    }
+}
+
+/** Semaphore answers HTTP/403 with "The artifacts api feature is not enabled for your
+ * organization. Please contact support" when an organisation does not have the artifacts API. */
+function isArtifactsApiDisabled(error: unknown): boolean {
+    if (!axios.isAxiosError(error) || error.response?.status !== 403) {
+        return false;
+    }
+    const body = responseBodyText(error.response.data);
+    return /artifacts api feature is not enabled/i.test(body);
+}
+
+/** Get a URL that does not belong to the Semaphore API, such as a signed artifact URL. The API key
+ * is deliberately not sent along. Failures are retried like API requests. */
+export async function getUnauthenticated<T = any>(
+    url: string,
+    responseType: 'json' | 'text' | 'arraybuffer',
+): Promise<AxiosResponse<T, any>> {
+    return retryRequest(() => axios.get<T>(url, { responseType }), { isApiRequest: false });
+}
+
+/** Whether a request failed with HTTP/404 */
+export function isNotFound(error: unknown): boolean {
+    return axios.isAxiosError(error) && error.response?.status === 404;
+}
+
 /** Kinds of resources that can be accessed through the semaphore API */
 enum ResourceName {
     projects = 'projects',
@@ -127,6 +252,7 @@ enum ResourceName {
     promotions = 'promotions',
     jobs = 'jobs',
     logs = 'logs',
+    artifacts = 'artifacts',
 }
 
 function baseUrl(organisation: types.Organisation, resourceName: ResourceName): string {
@@ -163,22 +289,28 @@ async function semaphorePost<T = any>(
 }
 
 /** Semaphore's API often give HTTP 5XX errors. These can be retried. Client errors (4XX) are not
- * retried, since retrying them would just produce the same error again. */
+ * retried, since retrying them would just produce the same error again.
+ *
+ * `isApiRequest` tells whether the request goes to the Semaphore API with the API key. Only then
+ * does an HTTP/401 error imply that the API key is incorrect. */
 async function retryRequest(
     runRequest: () => Promise<AxiosResponse<any>>,
-    retryAmount: number = 10,
+    {
+        retryAmount = 10,
+        isApiRequest = true,
+    }: { retryAmount?: number; isApiRequest?: boolean } = {},
 ): Promise<AxiosResponse<any>> {
     let retryCount: number = retryAmount;
 
     function catchError(error: AxiosError): Promise<AxiosResponse<any>> {
         // When the error is specifically 401, it is very likely that the API key is incorrect.
         // Show a welcome screen to explain that situation.
-        if (error.response?.status === 401) {
+        if (isApiRequest && error.response?.status === 401) {
             apiKey.markApiKeyIncorrect(true);
         }
 
         if (!isRetryable(error) || retryCount < 1) {
-            return Promise.reject(error);
+            return Promise.reject(withRequestDetails(error, isApiRequest));
         }
 
         retryCount -= 1;
@@ -193,6 +325,49 @@ async function retryRequest(
     }
 
     return runRequest().catch(catchError);
+}
+
+/** Add the request and the response body to the message of a failed request, so that the log
+ * shows which request failed and why. The API key is sent as a header, so it is not included. The
+ * query of a non-API request is left out, as that is where signed URLs keep their signature. */
+function withRequestDetails(error: AxiosError, isApiRequest: boolean): AxiosError {
+    const config = error.config;
+    if (!config) {
+        return error;
+    }
+
+    const method = (config.method ?? 'get').toUpperCase();
+    let url = config.url ?? '';
+    if (isApiRequest) {
+        const params = new URLSearchParams(config.params ?? {}).toString();
+        if (params !== '') {
+            url += `?${params}`;
+        }
+    } else {
+        url = url.split('?')[0];
+    }
+
+    let details = `${method} ${url}`;
+    const body = responseBodyText(error.response?.data);
+    if (body) {
+        details += `, response: ${body.slice(0, 1000)}`;
+    }
+
+    error.message = `${error.message} (${details})`;
+    return error;
+}
+
+function responseBodyText(data: unknown): string {
+    if (data === undefined || data === null || data === '') {
+        return '';
+    }
+    if (typeof data === 'string') {
+        return data;
+    }
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+        return Buffer.from(data as ArrayBuffer).toString('utf8');
+    }
+    return JSON.stringify(data);
 }
 
 /** Whether a failed request is worth retrying: network errors and server errors (5XX) might

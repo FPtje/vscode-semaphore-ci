@@ -263,3 +263,110 @@ export function formatPipelineTimeperiod(pipeline: Pipeline): string {
 
     return start;
 }
+
+// Artifacts. Semaphore stores files that jobs push with the `artifact` CLI. These files live in
+// one of three scopes: a project, a workflow or a job. See
+// https://docs.semaphore.io/reference/api#artifacts
+
+/** The scopes that artifacts can be stored under, as named by the artifacts API. */
+export type ArtifactScope = 'projects' | 'workflows' | 'jobs';
+
+/** Points to a file or directory in Semaphore's artifact store. */
+export type ArtifactLocation = {
+    organisation: Organisation;
+    scope: ArtifactScope;
+    /** The id of the project, workflow or job, depending on `scope`. */
+    scopeId: string;
+    /** Path relative to the root of the scope. An empty path is the root itself. */
+    path: string;
+};
+
+/** One entry of a directory listing of the artifacts API. */
+export type ArtifactEntry = {
+    name: string;
+    path: string;
+    is_directory: boolean;
+    /** Size in bytes. Only present for files. */
+    size?: number;
+};
+
+export type ArtifactListResponse = {
+    artifacts: ArtifactEntry[];
+};
+
+export type ArtifactSignedUrlResponse = {
+    items: { path: string; url: string }[];
+};
+
+// Test reports, as produced by Semaphore's `test-results` tool. It stores them as artifacts, see
+// `testResults.ts`. The format comes from
+// https://github.com/semaphoreci/test-results/blob/master/pkg/parser/types.go. Only the fields used
+// by this extension are typed.
+
+export type TestReport = {
+    testResults: TestResults[];
+};
+
+/** The results of one test run: usually one per job that published test results. */
+export type TestResults = {
+    id: string;
+    name: string;
+    framework: string;
+    summary: TestSummary;
+    suites: TestSuite[] | null;
+};
+
+export type TestSuite = {
+    id: string;
+    name: string;
+    summary: TestSummary;
+    tests: TestCase[] | null;
+};
+
+export type TestCase = {
+    id: string;
+    name: string;
+    classname: string;
+    file: string;
+    package: string;
+    /** Duration in nanoseconds */
+    duration: number;
+    state: TestState;
+    failure: TestFailure | null;
+    error: TestFailure | null;
+    systemOut: string;
+    systemErr: string;
+    semaphoreEnv?: TestSemaphoreEnv;
+};
+
+export type TestSemaphoreEnv = {
+    jobId?: string;
+    jobName?: string;
+    pipelineId?: string;
+    workflowId?: string;
+};
+
+export type TestFailure = {
+    message: string;
+    type: string;
+    body: string;
+};
+
+export type TestSummary = {
+    total: number;
+    passed: number;
+    skipped: number;
+    error: number;
+    failed: number;
+    disabled: number;
+    /** Duration in nanoseconds */
+    duration: number;
+};
+
+export enum TestState {
+    passed = 'passed',
+    failed = 'failed',
+    error = 'error',
+    skipped = 'skipped',
+    disabled = 'disabled',
+}

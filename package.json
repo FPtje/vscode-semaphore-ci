@@ -31,6 +31,18 @@
                 }
             },
             {
+                "command": "semaphore-ci.openTestReport",
+                "title": "Open test report",
+                "icon": {
+                    "light": "resources/light/open-logs.svg",
+                    "dark": "resources/dark/open-logs.svg"
+                }
+            },
+            {
+                "command": "semaphore-ci.openTestFailure",
+                "title": "Open test failure"
+            },
+            {
                 "command": "semaphore-ci.stopJob",
                 "title": "Stop job",
                 "icon": {
@@ -154,7 +166,22 @@
                     "group": "navigation"
                 }
             ],
+            "commandPalette": [
+                {
+                    "command": "semaphore-ci.openTestReport",
+                    "when": "false"
+                },
+                {
+                    "command": "semaphore-ci.openTestFailure",
+                    "when": "false"
+                }
+            ],
             "view/item/context": [
+                {
+                    "command": "semaphore-ci.openTestReport",
+                    "when": "view =~ /^semaphore-ci-(current-branch|tags)$/ && viewItem == semaphoreTestResults",
+                    "group": "inline"
+                },
                 {
                     "command": "semaphore-ci.pickBranch",
                     "when": "view == semaphore-ci-current-branch && viewItem == semaphoreWorkspaceDirectory",
