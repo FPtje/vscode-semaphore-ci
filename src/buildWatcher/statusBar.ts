@@ -6,6 +6,10 @@ import { formatPipelineTimeperiod } from '../util/time';
 /** The command that opens the Semaphore CI view container in the activity bar. */
 const OPEN_VIEW_COMMAND = 'workbench.view.extension.semaphore-ci';
 
+/** The Semaphore logo, contributed as an icon in package.json. It tells the status bar item apart
+ * from the git branch item next to it. See `scripts/build-icon-font.py`. */
+const LOGO = '$(semaphore-ci-logo)';
+
 /** What the status bar shows for a workspace folder. */
 export type FolderBuildStatus = {
     /** Only set when there are several workspace folders, to tell their items apart. */
@@ -39,7 +43,7 @@ export function statusBarContent(status: FolderBuildStatus): StatusBarContent {
     }
 
     return {
-        text: `${icon} ${label}`,
+        text: `${LOGO} ${icon} ${label}`,
         tooltip: lines.join('\n\n'),
         failed:
             pipeline?.state === types.PipelineState.done &&

@@ -122,6 +122,15 @@
                 }
             }
         },
+        "icons": {
+            "semaphore-ci-logo": {
+                "description": "The Semaphore CI logo",
+                "default": {
+                    "fontPath": "./resources/semaphore-ci-icons.woff",
+                    "fontCharacter": "\\E000"
+                }
+            }
+        },
         "viewsContainers": {
             "activitybar": [
                 {

@@ -149,23 +149,23 @@ suite('Build status bar', () => {
         const status = { folderName: undefined, branch: 'main', branchPicked: false };
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: running('a') }).text,
-            '$(sync~spin) main',
+            '$(semaphore-ci-logo) $(sync~spin) main',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: passed('a') }).text,
-            '$(pass) main',
+            '$(semaphore-ci-logo) $(pass) main',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: stopped('a') }).text,
-            '$(circle-slash) main',
+            '$(semaphore-ci-logo) $(circle-slash) main',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: undefined }).text,
-            '$(circle-outline) main',
+            '$(semaphore-ci-logo) $(circle-outline) main',
         );
 
         const failure = statusBarContent({ ...status, pipeline: failed('a') });
-        assert.strictEqual(failure.text, '$(error) main');
+        assert.strictEqual(failure.text, '$(semaphore-ci-logo) $(error) main');
         assert.ok(failure.failed);
         assert.ok(!statusBarContent({ ...status, pipeline: passed('a') }).failed);
     });
@@ -177,7 +177,7 @@ suite('Build status bar', () => {
             branchPicked: false,
             pipeline: passed('a'),
         });
-        assert.strictEqual(content.text, '$(pass) backend (main)');
+        assert.strictEqual(content.text, '$(semaphore-ci-logo) $(pass) backend (main)');
     });
 
     test('The tooltip mentions a picked branch and the first line of the commit message', () => {
