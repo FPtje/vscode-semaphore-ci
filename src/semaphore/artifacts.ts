@@ -18,17 +18,26 @@ export function childLocation(
     return { ...directory, path };
 }
 
-/** Download an artifact file. Files ending with `.gz` are decompressed. Rejects with an HTTP/404
+/** Download an artifact file. Gzipped files are decompressed, whatever their name: the
+ * `test-results` tool stores gzipped JSON under names ending with `.json`. Rejects with an HTTP/404
  * error when the file does not exist. */
 export async function downloadArtifactBytes(location: types.ArtifactLocation): Promise<Buffer> {
     const signedUrl = await requests.getArtifactSignedUrl(location);
     const response = await requests.getUnauthenticated<ArrayBuffer>(signedUrl, 'arraybuffer');
-    const bytes = Buffer.from(response.data);
+    return decompressIfGzipped(Buffer.from(response.data));
+}
 
-    if (location.path.endsWith('.gz')) {
+/** Decompress the bytes when they start with the gzip magic number, otherwise return them as is. */
+export async function decompressIfGzipped(bytes: Buffer): Promise<Buffer> {
+    if (isGzipped(bytes)) {
         return gunzip(bytes);
     }
     return bytes;
+}
+
+/** Whether the bytes start with the gzip magic number, 1f 8b. */
+function isGzipped(bytes: Buffer): boolean {
+    return bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 }
 
 /** Download an artifact file as UTF-8 text. */
