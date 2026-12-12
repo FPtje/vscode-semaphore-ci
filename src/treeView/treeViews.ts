@@ -96,11 +96,19 @@ export class TreeViews implements vscode.Disposable {
         const view = vscode.window.createTreeView(viewId, { treeDataProvider: provider });
         provider.attachView(view);
 
+        // The refresh loop skips refreshes while the view is hidden. Catch up as soon as it is
+        // shown again, rather than showing stale data until the next refresh.
+        view.onDidChangeVisibility((event) => {
+            if (event.visible) {
+                provider.refreshIfIdle();
+            }
+        });
+
         // Stops the refresh loop when the tree view is recreated or the extension is deactivated.
         const cancellation = new vscode.CancellationTokenSource();
         this.registrations.set(viewId, { provider, view, cancellation });
 
-        refreshLoop(provider, cancellation.token);
+        refreshLoop(provider, view, cancellation.token);
     }
 
     /** Disposes all tree views and stops their refresh loops. */
@@ -114,9 +122,11 @@ export class TreeViews implements vscode.Disposable {
     }
 }
 
-/** Refreshes the tree every `semaphore-ci.autorefreshDelay` milliseconds, until cancelled. */
+/** Refreshes the tree every `semaphore-ci.autorefreshDelay` milliseconds, until cancelled. Hidden
+ * tree views are not refreshed: nobody sees them. */
 async function refreshLoop(
     provider: SemaphoreTreeProvider,
+    view: vscode.TreeView<SemaphoreTreeItem>,
     cancellation: vscode.CancellationToken,
 ) {
     while (!cancellation.isCancellationRequested) {
@@ -131,6 +141,9 @@ async function refreshLoop(
         await sleep(delay);
         if (cancellation.isCancellationRequested) {
             return;
+        }
+        if (!view.visible) {
+            continue;
         }
 
         // Only refresh when the tree is not already refreshing. Otherwise this call would start a
