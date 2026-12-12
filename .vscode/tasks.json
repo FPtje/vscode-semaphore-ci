@@ -4,17 +4,55 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "type": "npm",
-            "script": "watch",
-            "problemMatcher": "$tsc-watch",
-            "isBackground": true,
+            // Runs before launching the extension or its tests (see launch.json). Builds the bundle
+            // that VS Code loads (dist/extension.js) and the unbundled output in out/ that the tests
+            // run from. tsc also reports type errors, which esbuild does not check.
+            //
+            // These are one-shot builds rather than watchers: bundling takes a fraction of a second,
+            // and restarting the debug session runs this task again.
+            "label": "build",
+            "dependsOn": ["npm: esbuild", "npm: compile"],
             "presentation": {
-                "reveal": "never"
+                "reveal": "silent"
             },
             "group": {
                 "kind": "build",
                 "isDefault": true
             }
+        },
+        {
+            "type": "npm",
+            "script": "esbuild",
+            "presentation": {
+                "reveal": "silent"
+            },
+            "group": "build",
+            "problemMatcher": {
+                "owner": "esbuild",
+                "fileLocation": "relative",
+                "pattern": [
+                    {
+                        "regexp": "[✘▲] \\[([A-Z]+)\\] (.+)$",
+                        "severity": 1,
+                        "message": 2
+                    },
+                    {
+                        "regexp": "^(?:\\t| {4})(?!\\s)([^:]+)(?::([0-9]+))?(?::([0-9]+))?:$",
+                        "file": 1,
+                        "line": 2,
+                        "column": 3
+                    }
+                ]
+            }
+        },
+        {
+            "type": "npm",
+            "script": "compile",
+            "problemMatcher": "$tsc",
+            "presentation": {
+                "reveal": "silent"
+            },
+            "group": "build"
         }
     ]
 }

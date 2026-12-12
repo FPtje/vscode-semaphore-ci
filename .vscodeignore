@@ -1,18 +1,24 @@
+# Everything the extension needs at runtime is bundled into dist/extension.js by esbuild, so the
+# sources, the unbundled tsc output (out/, used by the tests) and node_modules are not shipped.
 .vscode/**
 .vscode-test/**
+.semaphore/**
+.direnv/**
 src/**
-.gitignore
-.yarnrc
-vsc-extension-quickstart.md
-**/tsconfig.json
-**/.eslintrc.json
-**/*.map
+out/**
+node_modules/**
+dist/**/*.map
 **/*.ts
-images/logo/icon.svg
-**/*.nix
-flake.lock
-pnpm-lock.yaml
-pnpm-workspace.yaml
+**/tsconfig.json
+.gitignore
+.envrc
 .oxlintrc.json
 .oxfmtrc.json
-.direnv
+pnpm-lock.yaml
+pnpm-workspace.yaml
+images/logo/icon.svg
+
+# Nix
+**/*.nix
+flake.lock
+result
