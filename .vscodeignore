@@ -2,6 +2,7 @@
 # sources, the unbundled tsc output (out/, used by the tests) and node_modules are not shipped.
 .vscode/**
 .vscode-test/**
+.vscode-test.mjs
 .semaphore/**
 .direnv/**
 src/**

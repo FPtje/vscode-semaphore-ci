@@ -4,9 +4,9 @@
     "version": "2.0.0",
     "tasks": [
         {
-            // Runs before launching the extension or its tests (see launch.json). Builds the bundle
-            // that VS Code loads (dist/extension.js) and the unbundled output in out/ that the tests
-            // run from. tsc also reports type errors, which esbuild does not check.
+            // Runs before launching the extension (see launch.json). Builds the bundle that VS Code
+            // loads (dist/extension.js) and the unbundled output in out/ that the tests run from
+            // (see .vscode-test.mjs). tsc also reports type errors, which esbuild does not check.
             //
             // These are one-shot builds rather than watchers: bundling takes a fraction of a second,
             // and restarting the debug session runs this task again.

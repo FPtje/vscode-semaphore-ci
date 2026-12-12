@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 
-import * as jobLogRender from '../../semaphore/jobLogRender';
-import * as types from '../../semaphore/types';
+import * as jobLogRender from '../semaphore/jobLogRender';
+import * as types from '../semaphore/types';
 
 function jobDescription(state: types.JobStatus): types.JobDescription {
     return {

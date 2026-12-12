@@ -8,7 +8,7 @@ global_job_config:
   epilogue:
     always:
       commands:
-        # Publish the JUnit report written by the test run, see src/test/suite/index.ts
+        # Publish the JUnit report written by the test run, see .vscode-test.mjs
         - '[[ -f report.xml ]] && test-results publish report.xml'
 
 blocks:

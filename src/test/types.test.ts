@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 
-import * as types from '../../semaphore/types';
+import * as types from '../semaphore/types';
 
 /** The NULL timestamp Semaphore uses for timestamps that are not set. */
 const NULL_TIMESTAMP: types.SemaphoreTimestamp = { seconds: 0, nanos: 0 };
