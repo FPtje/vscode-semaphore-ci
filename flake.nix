@@ -14,6 +14,8 @@
         buildInputs = [
           nodejs
           pnpm
+          # For build-icon-font.py
+          (python3.withPackages (ps: [ ps.fonttools ]))
           # Semaphore CLI (`sem`), not packaged in nixpkgs; see nix/semaphore-cli.nix.
           # Useful for debugging and comparing the extension with the cli.
           (callPackage ./nix/semaphore-cli.nix { })

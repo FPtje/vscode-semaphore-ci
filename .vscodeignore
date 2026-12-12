@@ -17,6 +17,7 @@ dist/**/*.map
 .oxfmtrc.json
 pnpm-lock.yaml
 pnpm-workspace.yaml
+scripts
 images/logo/icon.svg
 report.xml
 
