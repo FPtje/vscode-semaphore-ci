@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import * as apiKey from './semaphore/apiKey';
 import * as branchTreeView from './semaphore/branchTreeView';
 import * as tagsTreeView from './semaphore/tagsTreeView';
-import * as jobLogRender from './semaphore/jobLogRender';
+import * as jobLogProvider from './semaphore/jobLogProvider';
 import { log, showErrorWithLog } from './semaphore/log';
 import * as requests from './semaphore/requests';
 import * as treeView from './semaphore/treeView';
@@ -44,6 +44,7 @@ export async function activate(context: vscode.ExtensionContext) {
     // Starts using the secret storage straight away, so the commands below can use the API key.
     // The returned promise finishes once an API key from an older version has been migrated.
     const apiKeyInitialized = apiKey.initApiKey(context);
+    const jobLogContentProvider = new jobLogProvider.JobLogProvider();
 
     context.subscriptions.push(
         vscode.commands.registerCommand('semaphore-ci.pickBranch', pickBranch),
@@ -94,9 +95,10 @@ export async function activate(context: vscode.ExtensionContext) {
             }
         }),
 
+        jobLogContentProvider,
         vscode.workspace.registerTextDocumentContentProvider(
-            'semaphore-ci-joblog',
-            new JobLogProvider(),
+            jobLogProvider.JOB_LOG_SCHEME,
+            jobLogContentProvider,
         ),
 
         // Stops the refresh loops when the extension is deactivated.
@@ -297,7 +299,7 @@ async function openJobLogs(jobElement: treeView.JobTreeItem) {
     }
 
     const uri = vscode.Uri.parse(
-        `semaphore-ci-joblog:${organisation}/${jobElement.job.job_id}/${jobElement.job.name}.md${uriParameter}`,
+        `${jobLogProvider.JOB_LOG_SCHEME}:${organisation}/${jobElement.job.job_id}/${jobElement.job.name}.md${uriParameter}`,
     );
     try {
         const doc = await vscode.workspace.openTextDocument(uri);
@@ -344,33 +346,5 @@ async function rerunWorkflow(pipelineElement: treeView.PipelineTreeItem) {
     );
     if (buttonPressed) {
         vscode.commands.executeCommand('semaphore-ci.refreshTree');
-    }
-}
-
-class JobLogProvider implements vscode.TextDocumentContentProvider {
-    provideTextDocumentContent(
-        uri: vscode.Uri,
-        token: vscode.CancellationToken,
-    ): vscode.ProviderResult<string> {
-        const pathElements = uri.path.split('/');
-        const organisation = pathElements[0];
-        const jobId = pathElements[1];
-
-        const promises: [Promise<types.JobDescription>, Promise<types.JobLog>] = [
-            requests.getJobDescription(organisation, jobId),
-            requests.getJobLogs(organisation, jobId),
-        ];
-        return Promise.all(promises)
-            .then(([description, logs]) => {
-                if (token.isCancellationRequested) {
-                    return;
-                }
-
-                return jobLogRender.renderJobLog(organisation, description, logs);
-            })
-            .catch((err) => {
-                log().error(`Failed to get the job log of job ${jobId} in ${organisation}:`, err);
-                return `Unable to get job logs for https://${organisation}.semaphoreci.com/jobs/${jobId}. The following error was thrown: ${err}`;
-            });
     }
 }
