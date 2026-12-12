@@ -81,6 +81,14 @@ export class TreeViews implements vscode.Disposable {
         }
     }
 
+    /** Refresh a tree view if it is visible. Hidden tree views refresh once they are shown. */
+    refreshIfVisible(viewId: string) {
+        const registration = this.registrations.get(viewId);
+        if (registration?.view.visible) {
+            registration.provider.refreshIfIdle();
+        }
+    }
+
     dispose() {
         this.disposeViews();
         this.projectsEmitter.dispose();

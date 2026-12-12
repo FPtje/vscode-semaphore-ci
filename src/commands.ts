@@ -3,8 +3,7 @@ import * as vscode from 'vscode';
 
 import * as apiKey from './api/apiKey';
 import * as requests from './api/requests';
-import { jobLogUri } from './jobLogs/jobLogProvider';
-import { testFailureUri, testReportUri } from './testResults/testReportProvider';
+import { testFailureUri } from './testResults/testReportProvider';
 import {
     JobTreeItem,
     PipelineTreeItem,
@@ -14,6 +13,7 @@ import {
 } from './treeView/treeItems';
 import { BRANCH_VIEW_ID, TAGS_VIEW_ID, TreeViews } from './treeView/treeViews';
 import { log, showErrorWithLog } from './util/log';
+import { openJobLog, openReadonlyDocument, openTestReport } from './util/openDocument';
 import { BranchSelection } from './workspace/branchSelection';
 
 /** The quick pick entry that goes back to showing the checked out branch. */
@@ -41,7 +41,7 @@ export function registerCommands(
         register('semaphore-ci.openLogs', treeItemCommand('Open job logs', openJobLogs)),
         register(
             'semaphore-ci.openTestReport',
-            treeItemCommand('Open test report', openTestReport),
+            treeItemCommand('Open test report', openTestReportOfItem),
         ),
         register(
             'semaphore-ci.openTestFailure',
@@ -146,28 +146,16 @@ async function getAvailableBranches(gitRepo: SimpleGit): Promise<string[]> {
 }
 
 async function openJobLogs(jobElement: JobTreeItem) {
-    const uri = jobLogUri(jobElement.parent.project.organisation, jobElement.job);
-    await openReadonlyDocument(uri, `job log for ${jobElement.job.name}`);
+    await openJobLog(jobElement.parent.project.organisation, jobElement.job);
 }
 
-async function openTestReport(element: TestResultsTreeItem) {
-    await openReadonlyDocument(testReportUri(element.target), 'test report');
+async function openTestReportOfItem(element: TestResultsTreeItem) {
+    await openTestReport(element.target);
 }
 
 async function openTestFailure(element: TestCaseTreeItem) {
     const uri = testFailureUri(element.target, element.failure.test);
     await openReadonlyDocument(uri, `test failure of ${element.failure.test.name}`);
-}
-
-/** Open a document of one of the extension's content providers in a preview editor. */
-async function openReadonlyDocument(uri: vscode.Uri, description: string) {
-    try {
-        const doc = await vscode.workspace.openTextDocument(uri);
-        await vscode.window.showTextDocument(doc, { preview: true });
-    } catch (e) {
-        log().error(`Failed to open the ${description}:`, e);
-        showErrorWithLog(`Failed to open the ${description}.`);
-    }
 }
 
 /** Submit a change to Semaphore, then offer to refresh the tree views to show its effect. */

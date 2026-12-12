@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import * as apiKey from './api/apiKey';
+import { BuildWatcher } from './buildWatcher/buildWatcher';
 import { registerCommands } from './commands';
 import { JOB_LOG_SCHEME, JobLogProvider } from './jobLogs/jobLogProvider';
 import { TEST_REPORT_SCHEME, TestReportProvider } from './testResults/testReportProvider';
@@ -25,6 +26,11 @@ export async function activate(context: vscode.ExtensionContext) {
         [BRANCH_VIEW_ID]: (projects) => new SemaphoreBranchProvider(projects, branchSelection),
         [TAGS_VIEW_ID]: (projects) => new SemaphoreTagsProvider(projects),
     });
+    // When the watcher sees pipelines start or finish, show that in the branch tree view as well,
+    // rather than waiting for its next refresh.
+    const buildWatcher = new BuildWatcher(branchSelection, () =>
+        treeViews.refreshIfVisible(BRANCH_VIEW_ID),
+    );
     const jobLogProvider = new JobLogProvider();
     const testReportProvider = new TestReportProvider();
 
@@ -32,6 +38,8 @@ export async function activate(context: vscode.ExtensionContext) {
         // Stops the refresh loops when the extension is deactivated.
         treeViews,
         branchSelection,
+        buildWatcher,
+        treeViews.onDidLoadProjects((projects) => buildWatcher.setProjects(projects)),
         ...registerCommands(treeViews, branchSelection),
 
         vscode.workspace.onDidChangeConfiguration((event) => {
