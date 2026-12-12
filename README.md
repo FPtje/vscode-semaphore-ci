@@ -18,11 +18,22 @@ See and manage tag builds!
 
 ![See tag builds](./images/semaphore-ci-tags.png)
 
+Get notifications of failed builds!
+
+![Notification of failed build](images/semaphore-ci-notification-failed.png)
+
+(Note: Can be configured to show for all builds, failing builds only, or never)
+
+See CI status in status bar!
+
+![CI Failed status](images/semaphore-ci-status-bar-failed.png)
+
+(Note: red means CI failed)
+
 Other notable features:
 
+- View test result summaries
 - Automatic refreshing
-- The status of the latest pipeline of your branch in the status bar
-- A notification when a pipeline of your branch fails, with a button that shows its test results and jobs
 - Stop a running job
 - Re-run Semaphore pipelines
 
