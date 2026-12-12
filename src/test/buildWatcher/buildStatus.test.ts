@@ -145,39 +145,41 @@ suite('Build watcher', () => {
 });
 
 suite('Build status bar', () => {
-    test('Shows the state of the latest pipeline with the branch', () => {
+    test('Shows the logo and the state of the latest pipeline', () => {
         const status = { folderName: undefined, branch: 'main', branchPicked: false };
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: running('a') }).text,
-            '$(semaphore-ci-logo) $(sync~spin) main',
+            '$(semaphore-ci-logo) $(sync~spin)',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: passed('a') }).text,
-            '$(semaphore-ci-logo) $(pass) main',
+            '$(semaphore-ci-logo) $(pass)',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: stopped('a') }).text,
-            '$(semaphore-ci-logo) $(circle-slash) main',
+            '$(semaphore-ci-logo) $(circle-slash)',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: undefined }).text,
-            '$(semaphore-ci-logo) $(circle-outline) main',
+            '$(semaphore-ci-logo) $(circle-outline)',
         );
 
         const failure = statusBarContent({ ...status, pipeline: failed('a') });
-        assert.strictEqual(failure.text, '$(semaphore-ci-logo) $(error) main');
+        assert.strictEqual(failure.text, '$(semaphore-ci-logo) $(error)');
         assert.ok(failure.failed);
         assert.ok(!statusBarContent({ ...status, pipeline: passed('a') }).failed);
     });
 
-    test('Shows the folder name when there are several folders', () => {
+    test('The tooltip shows the folder name when there are several folders', () => {
         const content = statusBarContent({
             folderName: 'backend',
             branch: 'main',
             branchPicked: false,
             pipeline: passed('a'),
         });
-        assert.strictEqual(content.text, '$(semaphore-ci-logo) $(pass) backend (main)');
+        assert.strictEqual(content.text, '$(semaphore-ci-logo) $(pass)');
+        assert.ok(content.tooltip.includes('`backend`'));
+        assert.ok(content.tooltip.includes('`main`'));
     });
 
     test('The tooltip mentions a picked branch and the first line of the commit message', () => {
