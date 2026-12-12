@@ -1,5 +1,6 @@
 import formatDuration from 'format-duration';
 
+import { renderKeyValueTable } from './markdownTable';
 import * as types from './types';
 
 /** Render a job log to a nice string */
@@ -200,16 +201,7 @@ function renderJobDescription(
         rows.push(['Status', 'Still ongoing']);
     }
 
-    const maxKeyLength = Math.max(...rows.map(([k]) => k.length));
-    const tableRows = rows.map(([k, v]) => `${k.padEnd(maxKeyLength)} | ${v}`);
-
-    return [
-        `# ${jobDescription.metadata.name}`,
-        '',
-        tableRows[0],
-        `${'-'.repeat(maxKeyLength)} | ${'-'.repeat(5)}`,
-        ...tableRows.slice(1),
-    ].join('\n');
+    return [`# ${jobDescription.metadata.name}`, '', renderKeyValueTable(rows)].join('\n');
 }
 
 /** Render the top n command durations. Used to see which commands took the most time. */

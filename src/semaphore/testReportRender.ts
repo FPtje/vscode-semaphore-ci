@@ -1,5 +1,6 @@
 import formatDuration from 'format-duration';
 
+import { renderKeyValueTable } from './markdownTable';
 import * as types from './types';
 
 /** A failed (or errored) test, together with where it was found in the report. */
@@ -161,9 +162,7 @@ function renderSummaryTable(
         ['Duration', formatNanoseconds(summary.duration)],
     ];
 
-    return ['| | |', '|---|---|', ...rows.map(([key, value]) => `| ${key} | ${value} |`)].join(
-        '\n',
-    );
+    return renderKeyValueTable(rows);
 }
 
 /** Render a failed test as a markdown section with the given heading level, e.g. `###`. */
