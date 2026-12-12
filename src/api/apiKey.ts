@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import * as envPaths from 'env-paths-ts';
 
-import { log } from './log';
+import { log } from '../util/log';
 
 /** The key under which the API key is kept in VS Code's secret storage. */
 const SECRET_KEY = 'semaphore-ci.apiKey';

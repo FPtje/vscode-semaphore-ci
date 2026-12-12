@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as zlib from 'zlib';
 
-import * as artifacts from '../semaphore/artifacts';
+import * as artifacts from '../../api/artifacts';
 
 suite('Artifact decompression', () => {
     const json = '{"testResults": []}';

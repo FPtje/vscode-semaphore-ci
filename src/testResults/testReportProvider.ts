@@ -1,11 +1,13 @@
 import * as vscode from 'vscode';
 
-import { LazyDocumentProvider } from './lazyDocumentProvider';
-import { log } from './log';
-import * as requests from './requests';
+import { ArtifactsApiDisabledError } from '../api/artifacts';
+import * as types from '../api/types';
+import { pipelineUrl } from '../api/urls';
+import { LazyDocumentProvider } from '../util/lazyDocumentProvider';
+import { log } from '../util/log';
+import { findFailedTest } from './testReport';
 import * as testReportRender from './testReportRender';
 import * as testResults from './testResults';
-import * as types from './types';
 
 /** The URI scheme of test report documents. */
 export const TEST_REPORT_SCHEME = 'semaphore-ci-testreport';
@@ -52,6 +54,7 @@ export class TestReportProvider extends LazyDocumentProvider {
         const [organisation, workflowId, pipelineId, ...rest] = uri.path.split('/');
         // A single failure has two more segments (test id and name), the full report one.
         const testId = rest.length === 2 ? rest[0] : undefined;
+        const url = pipelineUrl(organisation, workflowId, pipelineId);
 
         try {
             const report = await testResults.getPipelineTestReport(
@@ -61,7 +64,7 @@ export class TestReportProvider extends LazyDocumentProvider {
             );
 
             if (!report) {
-                return noTestResultsText(organisation, workflowId, pipelineId);
+                return noTestResultsText(url);
             }
 
             if (testId === undefined) {
@@ -73,7 +76,7 @@ export class TestReportProvider extends LazyDocumentProvider {
                 );
             }
 
-            const failure = testReportRender.findFailedTest(report, testId);
+            const failure = findFailedTest(report, testId);
             if (!failure) {
                 return `The failed test with id ${testId} is not in the test report of this pipeline.`;
             }
@@ -84,7 +87,7 @@ export class TestReportProvider extends LazyDocumentProvider {
                 failure,
             );
         } catch (err) {
-            if (err instanceof requests.ArtifactsApiDisabledError) {
+            if (err instanceof ArtifactsApiDisabledError) {
                 return [
                     '# Test results unavailable',
                     '',
@@ -96,26 +99,18 @@ export class TestReportProvider extends LazyDocumentProvider {
             }
 
             log().error(`Failed to get the test report of pipeline ${pipelineId}:`, err);
-            return `Unable to get the test report for https://${organisation}.semaphoreci.com/workflows/${workflowId}?pipeline_id=${pipelineId}. The following error was thrown: ${err}`;
+            return `Unable to get the test report for ${url}. The following error was thrown: ${err}`;
         }
     }
 }
 
-function noTestResultsText(organisation: string, workflowId: string, pipelineId: string): string {
+function noTestResultsText(pipelineUrl: string): string {
     return [
         '# No test results',
         '',
-        `The pipeline https://${organisation}.semaphoreci.com/workflows/${workflowId}?pipeline_id=${pipelineId} has not published any test results (yet).`,
+        `The pipeline ${pipelineUrl} has not published any test results (yet).`,
         '',
-        `${TEST_RESULTS_SETUP_HELP} See ${TEST_RESULTS_DOCS_URL}`,
+        `${testResults.TEST_RESULTS_SETUP_HELP} See ${testResults.TEST_RESULTS_DOCS_URL}`,
         '',
     ].join('\n');
 }
-
-/** Where Semaphore documents how to publish test results. */
-export const TEST_RESULTS_DOCS_URL = 'https://docs.semaphore.io/using-semaphore/tests/test-reports';
-
-/** Explains how to make test results show up. */
-export const TEST_RESULTS_SETUP_HELP =
-    'Test results show up when jobs run `test-results publish <junit report>`, ideally in the ' +
-    'epilogue. Running `test-results gen-pipeline-report` in `after_pipeline` makes them load faster.';

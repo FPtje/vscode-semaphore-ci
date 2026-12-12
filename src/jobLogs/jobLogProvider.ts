@@ -1,12 +1,23 @@
 import * as vscode from 'vscode';
 
+import * as requests from '../api/requests';
+import * as types from '../api/types';
+import { jobUrl } from '../api/urls';
+import { LazyDocumentProvider } from '../util/lazyDocumentProvider';
+import { log } from '../util/log';
 import * as jobLogRender from './jobLogRender';
-import { LazyDocumentProvider } from './lazyDocumentProvider';
-import { log } from './log';
-import * as requests from './requests';
 
 /** The URI scheme of job log documents. */
 export const JOB_LOG_SCHEME = 'semaphore-ci-joblog';
+
+/** The URI of the log document of a job: `<org>/<job id>/<job name>.md` */
+export function jobLogUri(organisation: types.Organisation, job: types.Job): vscode.Uri {
+    const path = `${organisation}/${job.job_id}/${job.name}.md`;
+    // While the job runs, make every URI unique, so that opening the document again fetches the
+    // log again. VS Code otherwise keeps showing the earlier contents.
+    const query = job.status !== types.JobStatus.finished ? `time=${Date.now()}` : '';
+    return vscode.Uri.from({ scheme: JOB_LOG_SCHEME, path, query });
+}
 
 /** Provides the contents of job log documents. Fetching a job log can take a long time, as the
  * requests are retried when Semaphore's servers fail. See `LazyDocumentProvider`. */
@@ -17,9 +28,7 @@ export class JobLogProvider extends LazyDocumentProvider {
 
     /** Fetches and renders the job log. Never rejects: a failure is rendered as an error text. */
     protected async fetch(uri: vscode.Uri): Promise<string> {
-        const pathElements = uri.path.split('/');
-        const organisation = pathElements[0];
-        const jobId = pathElements[1];
+        const [organisation, jobId] = uri.path.split('/');
 
         try {
             const [description, logs] = await Promise.all([
@@ -29,7 +38,7 @@ export class JobLogProvider extends LazyDocumentProvider {
             return jobLogRender.renderJobLog(organisation, description, logs);
         } catch (err) {
             log().error(`Failed to get the job log of job ${jobId} in ${organisation}:`, err);
-            return `Unable to get job logs for https://${organisation}.semaphoreci.com/jobs/${jobId}. The following error was thrown: ${err}`;
+            return `Unable to get job logs for ${jobUrl(organisation, jobId)}. The following error was thrown: ${err}`;
         }
     }
 }

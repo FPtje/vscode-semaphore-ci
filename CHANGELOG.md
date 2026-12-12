@@ -5,6 +5,16 @@ All notable changes to the "semaphoreci" extension will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- A failed "Stop job" or "Rerun" request now shows an error, where it used to fail silently.
+- Automatic refreshing continues after a refresh fails, for example when Semaphore cannot be reached.
+- A negative `semaphore-ci.autorefreshDelay` turns automatic refreshing off, where it used to make VS Code unresponsive.
+- Job logs open for jobs with a `#` or `?` in their name.
+- Command output that contains triple backticks no longer breaks the formatting of the job log.
+
 ## [0.7.0] -- 26-12-12
 
 ### Added

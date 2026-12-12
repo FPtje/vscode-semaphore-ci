@@ -1,7 +1,9 @@
 import * as assert from 'assert';
 
-import * as testReportRender from '../semaphore/testReportRender';
-import * as types from '../semaphore/types';
+import * as types from '../../api/types';
+import { codeBlock } from '../../util/markdown';
+import * as testReport from '../../testResults/testReport';
+import * as testReportRender from '../../testResults/testReportRender';
 
 function summary(overrides: Partial<types.TestSummary>): types.TestSummary {
     return {
@@ -94,7 +96,7 @@ function fixtureReport(): types.TestReport {
 
 suite('Test report rendering', () => {
     test('failedTests returns failed and errored tests in report order', () => {
-        const failures = testReportRender.failedTests(fixtureReport());
+        const failures = testReport.failedTests(fixtureReport());
 
         assert.deepStrictEqual(
             failures.map((f) => [f.resultsName, f.suiteName, f.test.name]),
@@ -112,11 +114,11 @@ suite('Test report rendering', () => {
                 { id: 'x', name: 'x', framework: '', summary: summary({}), suites: null },
             ],
         };
-        assert.deepStrictEqual(testReportRender.failedTests(report), []);
+        assert.deepStrictEqual(testReport.failedTests(report), []);
     });
 
     test('totals adds up the summaries of all test results', () => {
-        const total = testReportRender.totals(fixtureReport());
+        const total = testReport.totals(fixtureReport());
 
         assert.strictEqual(total.total, 5);
         assert.strictEqual(total.passed, 1);
@@ -127,11 +129,11 @@ suite('Test report rendering', () => {
 
     test('describeTotals counts errors as failures', () => {
         assert.strictEqual(
-            testReportRender.describeTotals(summary({ total: 10, failed: 2, error: 1 })),
+            testReport.describeTotals(summary({ total: 10, failed: 2, error: 1 })),
             '3 failed / 10 tests',
         );
         assert.strictEqual(
-            testReportRender.describeTotals(summary({ total: 10, passed: 9, skipped: 1 })),
+            testReport.describeTotals(summary({ total: 10, passed: 9, skipped: 1 })),
             'all 9 passed',
         );
     });
@@ -140,20 +142,17 @@ suite('Test report rendering', () => {
         const report = fixtureReport();
         const [unit, e2e] = report.testResults;
 
-        const merged = testReportRender.mergeReports([
-            { testResults: [unit] },
-            { testResults: [e2e] },
-        ]);
+        const merged = testReport.mergeReports([{ testResults: [unit] }, { testResults: [e2e] }]);
 
         assert.deepStrictEqual(merged, report);
     });
 
     test('findFailedTest finds a failure by test id', () => {
-        const failure = testReportRender.findFailedTest(fixtureReport(), 'id-handles timeout');
+        const failure = testReport.findFailedTest(fixtureReport(), 'id-handles timeout');
         assert.strictEqual(failure?.suiteName, 'Tree');
 
         assert.strictEqual(
-            testReportRender.findFailedTest(fixtureReport(), 'id-parses numbers'),
+            testReport.findFailedTest(fixtureReport(), 'id-parses numbers'),
             undefined,
         );
     });
@@ -208,7 +207,7 @@ suite('Test report rendering', () => {
     });
 
     test('renderTestFailure renders a single failure with a top level heading', () => {
-        const failure = testReportRender.failedTests(fixtureReport())[0];
+        const failure = testReport.failedTests(fixtureReport())[0];
         const rendered = testReportRender.renderTestFailure('org', 'wf', 'ppl', failure);
 
         assert.ok(rendered.startsWith('# ✗ parses empty input\n'));
@@ -216,10 +215,7 @@ suite('Test report rendering', () => {
     });
 
     test('codeBlock uses a fence longer than the backticks in the text', () => {
-        assert.strictEqual(testReportRender.codeBlock('plain'), '```\nplain\n```');
-        assert.strictEqual(
-            testReportRender.codeBlock('has ``` inside'),
-            '````\nhas ``` inside\n````',
-        );
+        assert.strictEqual(codeBlock('plain'), '```\nplain\n```');
+        assert.strictEqual(codeBlock('has ``` inside'), '````\nhas ``` inside\n````');
     });
 });

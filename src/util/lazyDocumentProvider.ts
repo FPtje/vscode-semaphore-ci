@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 
+import { sleep } from './sleep';
+
 /** The placeholder shown in a document while its contents are being fetched. */
 const LOADING_TEXT = 'Loading...';
 
@@ -8,10 +10,6 @@ const QUICK_FETCH_MS = 100;
 
 /** How long to wait for a document to open before giving up on signalling its change. */
 const OPEN_WAIT_MS = 60_000;
-
-function sleep(milliseconds: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
 
 /** The state of the contents of one document. A pending entry is replaced by its own fetch only,
  * so that a fetch for a document that was closed (and maybe opened again) in the meantime does not

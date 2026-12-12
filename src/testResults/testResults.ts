@@ -1,7 +1,6 @@
-import * as artifacts from './artifacts';
-import * as requests from './requests';
-import * as testReportRender from './testReportRender';
-import * as types from './types';
+import * as artifacts from '../api/artifacts';
+import * as types from '../api/types';
+import { mergeReports } from './testReport';
 
 // Semaphore's `test-results` tool stores test reports as workflow artifacts:
 //
@@ -11,6 +10,14 @@ import * as types from './types';
 //
 // See https://github.com/semaphoreci/test-results. There is no API endpoint for test reports, so
 // they are read through the artifacts API.
+
+/** Where Semaphore documents how to publish test results. */
+export const TEST_RESULTS_DOCS_URL = 'https://docs.semaphore.io/using-semaphore/tests/test-reports';
+
+/** Explains how to make test results show up. */
+export const TEST_RESULTS_SETUP_HELP =
+    'Test results show up when jobs run `test-results publish <junit report>`, ideally in the ' +
+    'epilogue. Running `test-results gen-pipeline-report` in `after_pipeline` makes them load faster.';
 
 /** How long a report that may still change (because the merged report is not there yet) is reused
  * before it is downloaded again. */
@@ -73,7 +80,7 @@ async function downloadPipelineTestReport(
 
     // List the directory first, rather than trying to download the files: what a signed URL of a
     // missing file returns depends on the storage backend.
-    const entries = await requests.listArtifacts(directory);
+    const entries = await artifacts.listArtifacts(directory);
     const hasMergedReport = entries.some(
         (entry) => !entry.is_directory && entry.name === `${pipelineId}.json`,
     );
@@ -90,14 +97,14 @@ async function downloadPipelineTestReport(
     const jobReports = hasJobReports
         ? await getJobReports(artifacts.childLocation(directory, pipelineId))
         : [];
-    const report = jobReports.length > 0 ? testReportRender.mergeReports(jobReports) : null;
+    const report = jobReports.length > 0 ? mergeReports(jobReports) : null;
     cache.set(pipelineId, { report, final: false, fetchedAt: Date.now() });
     return report;
 }
 
 /** Download the reports that the jobs of a pipeline published individually. */
 async function getJobReports(directory: types.ArtifactLocation): Promise<types.TestReport[]> {
-    const entries = await requests.listArtifacts(directory);
+    const entries = await artifacts.listArtifacts(directory);
     const files = entries.filter((entry) => !entry.is_directory && entry.name.endsWith('.json'));
 
     return Promise.all(

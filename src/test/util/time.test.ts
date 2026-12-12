@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 
-import * as types from '../semaphore/types';
+import * as types from '../../api/types';
+import * as time from '../../util/time';
 
 /** The NULL timestamp Semaphore uses for timestamps that are not set. */
 const NULL_TIMESTAMP: types.SemaphoreTimestamp = { seconds: 0, nanos: 0 };
@@ -28,24 +29,23 @@ function pipeline(overrides: Partial<types.Pipeline> = {}): types.Pipeline {
 
 suite('Semaphore timestamps', () => {
     test('The representative timestamp is the first set of running, queuing, pending, created', () => {
-        assert.ok(types.semaphoreTimestampIsNull(NULL_TIMESTAMP));
-        assert.strictEqual(types.pipelineRepresentativeTimestamp(pipeline()).seconds, 1000);
+        assert.ok(time.semaphoreTimestampIsNull(NULL_TIMESTAMP));
+        assert.strictEqual(time.pipelineRepresentativeTimestamp(pipeline()).seconds, 1000);
 
         assert.strictEqual(
-            types.pipelineRepresentativeTimestamp(pipeline({ pending_at: timestamp(2000) }))
-                .seconds,
+            time.pipelineRepresentativeTimestamp(pipeline({ pending_at: timestamp(2000) })).seconds,
             2000,
         );
 
         assert.strictEqual(
-            types.pipelineRepresentativeTimestamp(
+            time.pipelineRepresentativeTimestamp(
                 pipeline({ pending_at: timestamp(2000), queuing_at: timestamp(3000) }),
             ).seconds,
             3000,
         );
 
         assert.strictEqual(
-            types.pipelineRepresentativeTimestamp(
+            time.pipelineRepresentativeTimestamp(
                 pipeline({
                     pending_at: timestamp(2000),
                     queuing_at: timestamp(3000),
@@ -63,15 +63,15 @@ suite('Semaphore timestamps', () => {
             running_at: timestamp(1700000000),
             done_at: timestamp(1700000065),
         });
-        assert.strictEqual(types.formatPipelineTimeperiod(done), '2023-11-14 22:13-22:14');
+        assert.strictEqual(time.formatPipelineTimeperiod(done), '2023-11-14 22:13-22:14');
 
         const stopping = pipeline({
             created_at: timestamp(1700000000),
             stopping_at: timestamp(1700000065),
         });
-        assert.strictEqual(types.formatPipelineTimeperiod(stopping), '2023-11-14 22:13-22:14');
+        assert.strictEqual(time.formatPipelineTimeperiod(stopping), '2023-11-14 22:13-22:14');
 
         const running = pipeline({ created_at: timestamp(1700000000) });
-        assert.strictEqual(types.formatPipelineTimeperiod(running), '2023-11-14 22:13');
+        assert.strictEqual(time.formatPipelineTimeperiod(running), '2023-11-14 22:13');
     });
 });

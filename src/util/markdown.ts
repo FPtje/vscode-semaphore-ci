@@ -12,3 +12,11 @@ export function renderKeyValueTable(rows: [string, string][]): string {
         ...tableRows.slice(1),
     ].join('\n');
 }
+
+/** Wrap text in a fenced code block. The fence is made longer than any run of backticks inside the
+ * text, so that the text cannot end the block early. */
+export function codeBlock(text: string): string {
+    const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+    const fence = '`'.repeat(Math.max(3, longestRun + 1));
+    return `${fence}\n${text.trimEnd()}\n${fence}`;
+}
