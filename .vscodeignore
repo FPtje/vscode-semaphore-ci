@@ -18,6 +18,7 @@ dist/**/*.map
 pnpm-lock.yaml
 pnpm-workspace.yaml
 images/logo/icon.svg
+report.xml
 
 # Nix
 **/*.nix
