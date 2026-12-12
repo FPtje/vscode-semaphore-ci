@@ -11,8 +11,10 @@ node_modules/**
 dist/**/*.map
 **/*.ts
 **/tsconfig.json
+.github
 .gitignore
 .envrc
+.mypy_cache
 .oxlintrc.json
 .oxfmtrc.json
 pnpm-lock.yaml
