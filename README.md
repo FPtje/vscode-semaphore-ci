@@ -6,31 +6,57 @@ Disclaimer: this extension is not affiliated with [Semaphore CI](https://semapho
 
 ## Features
 
-Show the most recent runs of the current checked out branch, with details showing status of individual blocks and jobs.
+<table>
+  <tr>
+    <th width="40%">Recent builds of your branch</th>
+    <th width="60%">Job logs</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      See the most recent runs of the checked out branch, down to the status of each block and job.
+    </td>
+    <td valign="top">
+      Open the logs of a (failed) job and see where it goes wrong!
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="images/semaphore-ci-view.png" alt="Recent builds of the current branch" height="400">
+    </td>
+    <td align="center" valign="top">
+      <img src="images/semaphore-ci-open-logs.png" alt="Logs of a failed job" height="400">
+    </td>
+  </tr>
+</table>
 
-![Semaphore main view](./images/semaphore-ci-view.png)
+<table>
+  <tr>
+    <th width="45%">Tag builds</th>
+    <th width="55%">Build notifications</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      See and manage the builds of your tags.
+    </td>
+    <td valign="top">
+      Get notified when a build fails, and see the CI status of your branch in the status bar.
+      Notifications can be shown for all builds, failing builds only, or never.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="images/semaphore-ci-tags.png" alt="Tag builds" width="388">
+    </td>
+    <td align="center" valign="top">
+      <img src="images/semaphore-ci-notification-failed.png" alt="Notification of a failed build" width="451">
+      <br><br>
+      <img src="images/semaphore-ci-status-bar-failed.png" alt="Failed build in the status bar" width="340"> /
+      <img src="images/semaphore-ci-status-bar-success.png" alt="Successful build in the status bar" width="75">
+    </td>
+  </tr>
+</table>
 
-Open the logs of a (failed) job and see where it goes wrong!
-
-![Open job logs](./images/semaphore-ci-open-logs.png)
-
-See and manage tag builds!
-
-![See tag builds](./images/semaphore-ci-tags.png)
-
-Get notifications of failed builds!
-
-![Notification of failed build](images/semaphore-ci-notification-failed.png)
-
-(Note: Can be configured to show for all builds, failing builds only, or never)
-
-See CI status in status bar!
-
-![CI Failed status](images/semaphore-ci-status-bar-failed.png)
-
-(Note: red means CI failed)
-
-Other notable features:
+Also:
 
 - View test result summaries
 - Automatic refreshing
