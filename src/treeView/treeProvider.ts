@@ -35,6 +35,8 @@ export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<S
     /** Starts out true, so that the refresh loop waits for the first population of the tree, which
      * happens once the view is shown. */
     private isRefreshing = true;
+    /** The refresh that is ongoing, if any. */
+    private ongoingRefresh: Promise<void> | null = null;
     private readonly changeEmitter = new vscode.EventEmitter<void>();
 
     readonly onDidChangeTreeData = this.changeEmitter.event;
@@ -64,8 +66,15 @@ export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<S
 
     /** Refresh immediately, even when a refresh is already ongoing. */
     async refreshNow() {
-        await this.buildTree();
-        this.changeEmitter.fire();
+        const refresh = this.buildTree().then(() => this.changeEmitter.fire());
+        this.ongoingRefresh = refresh;
+        try {
+            await refresh;
+        } finally {
+            if (this.ongoingRefresh === refresh) {
+                this.ongoingRefresh = null;
+            }
+        }
     }
 
     /** Refresh if not already refreshing. If a refresh is ongoing, that will finish instead */
@@ -77,6 +86,65 @@ export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<S
 
     getTreeItem(element: SemaphoreTreeItem): vscode.TreeItem {
         return element;
+    }
+
+    /** Needed by `TreeView.reveal`. Only knows the parents of the items down to the jobs and test
+     * results of a pipeline, which is as deep as `revealPipeline` goes. */
+    getParent(element: SemaphoreTreeItem): SemaphoreTreeItem | undefined {
+        if (element instanceof JobTreeItem || element instanceof TestResultsTreeItem) {
+            return element.parent;
+        }
+
+        for (const folder of this.tree ?? []) {
+            for (const child of folder.children) {
+                if (child === element) {
+                    return folder;
+                }
+                if (child instanceof TagTreeItem && child.children.some((p) => p === element)) {
+                    return child;
+                }
+            }
+        }
+        return undefined;
+    }
+
+    /** Select, focus and expand a pipeline in the tree view. When the tree does not show the
+     * pipeline yet, for example because it was hidden and so not refreshed, the tree is refreshed
+     * first. Returns whether the pipeline was found. */
+    async revealPipeline(folderUri: vscode.Uri, pipelineId: string): Promise<boolean> {
+        if (!this.treeview) {
+            return false;
+        }
+
+        // Opening the view starts a refresh. Revealing an item that this refresh then replaces
+        // would leave the new item collapsed, so wait for it.
+        await this.ongoingRefresh?.catch(() => {});
+
+        // Refresh to build the pipeline expanded with its details loaded. This also picks up the
+        // pipeline when the tree did not show it yet, for example because the view was hidden.
+        this.expandedPipelines.add(pipelineId);
+        await this.refreshNow();
+
+        const item = this.findPipeline(folderUri, pipelineId);
+        if (!item) {
+            this.expandedPipelines.delete(pipelineId);
+            return false;
+        }
+        await this.treeview.reveal(item, { select: true, focus: true, expand: true });
+        return true;
+    }
+
+    private findPipeline(folderUri: vscode.Uri, pipelineId: string): PipelineTreeItem | undefined {
+        const folder = this.tree?.find(
+            (f) => f.workspaceFolder.uri.toString() === folderUri.toString(),
+        );
+        const pipelines = (folder?.children ?? []).flatMap((child) =>
+            child instanceof TagTreeItem ? child.children : [child],
+        );
+        return pipelines.find(
+            (p): p is PipelineTreeItem =>
+                p instanceof PipelineTreeItem && p.pipeline.ppl_id === pipelineId,
+        );
     }
 
     async getChildren(element?: SemaphoreTreeItem): Promise<SemaphoreTreeItem[]> {
@@ -143,6 +211,7 @@ export abstract class SemaphoreTreeProvider implements vscode.TreeDataProvider<S
             items
                 .filter((item) => this.expandedPipelines.has(item.pipeline.ppl_id))
                 .map(async (item) => {
+                    item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
                     item.children = await this.getPipelineDetails(item);
                 }),
         );

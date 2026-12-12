@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 
 import * as apiKey from '../api/apiKey';
+import { AUTOREFRESH_DISABLED_POLL_MS, autorefreshDelay } from '../util/autorefresh';
+import { log } from '../util/log';
 import { sleep } from '../util/sleep';
 import { loadProjects, ProjectsByOrganisation } from '../workspace/projectLookup';
 import { SemaphoreTreeItem } from './treeItems';
@@ -10,8 +12,8 @@ import { SemaphoreTreeProvider } from './treeProvider';
 export const BRANCH_VIEW_ID = 'semaphore-ci-current-branch';
 export const TAGS_VIEW_ID = 'semaphore-ci-tags';
 
-/** How often to check whether automatic refreshing was turned back on, while it is off. */
-const AUTOREFRESH_DISABLED_POLL_MS = 10_000;
+/** The command that opens the Semaphore CI view container in the activity bar. */
+export const OPEN_VIEW_COMMAND = 'workbench.view.extension.semaphore-ci';
 
 export type ProviderFactory = (projects: ProjectsByOrganisation) => SemaphoreTreeProvider;
 
@@ -81,6 +83,26 @@ export class TreeViews implements vscode.Disposable {
         }
     }
 
+    /** Refresh a tree view if it is visible. Hidden tree views refresh once they are shown. */
+    refreshIfVisible(viewId: string) {
+        const registration = this.registrations.get(viewId);
+        if (registration?.view.visible) {
+            registration.provider.refreshIfIdle();
+        }
+    }
+
+    /** Open the Semaphore CI view and reveal a pipeline of a workspace folder in one of its tree
+     * views. When the tree view does not exist, because the extension is not configured, the view
+     * just opens and shows its welcome screen. */
+    async revealPipeline(viewId: string, folderUri: vscode.Uri, pipelineId: string) {
+        await vscode.commands.executeCommand(OPEN_VIEW_COMMAND);
+
+        const registration = this.registrations.get(viewId);
+        if (registration && !(await registration.provider.revealPipeline(folderUri, pipelineId))) {
+            log().info(`Pipeline ${pipelineId} is not shown in ${viewId}, so it was not revealed.`);
+        }
+    }
+
     dispose() {
         this.disposeViews();
         this.projectsEmitter.dispose();
@@ -130,10 +152,8 @@ async function refreshLoop(
     cancellation: vscode.CancellationToken,
 ) {
     while (!cancellation.isCancellationRequested) {
-        // Read on every iteration, so that a change of the setting takes effect without a reload.
-        const delay: number = vscode.workspace.getConfiguration('semaphore-ci').autorefreshDelay;
-
-        if (!(delay > 0)) {
+        const delay = autorefreshDelay();
+        if (delay === undefined) {
             await sleep(AUTOREFRESH_DISABLED_POLL_MS);
             continue;
         }

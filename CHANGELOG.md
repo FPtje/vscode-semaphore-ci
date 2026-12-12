@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The status bar shows the latest pipeline of the branch shown in the Current branch view: the checked out branch, or the one picked with the Switch branch button.
+- A notification shows when a pipeline of that branch fails, with a button that reveals the pipeline in the Current branch view. The new `semaphore-ci.notifications` setting turns these off, or on for passed pipelines as well. Stopped and canceled pipelines never show a notification.
+- The extension activates in workspaces with a `.semaphore` folder, so that the status bar and notifications work without opening the Semaphore CI view first.
+
+### Changed
+
+- Hidden tree views no longer refresh in the background. They refresh as soon as they are shown.
+- A branch picked with the Switch branch button stays picked when the API key or organisations change.
+
 ### Fixed
 
 - A failed "Stop job" or "Rerun" request now shows an error, where it used to fail silently.

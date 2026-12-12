@@ -21,6 +21,8 @@ See and manage tag builds!
 Other notable features:
 
 - Automatic refreshing
+- The status of the latest pipeline of your branch in the status bar
+- A notification when a pipeline of your branch fails, with a button that shows its test results and jobs
 - Stop a running job
 - Re-run Semaphore pipelines
 
@@ -30,6 +32,7 @@ This extension contributes the following settings:
 
 - `semaphore-ci.organisations`: The list of organisations that you have access to.
 - `semaphore-ci.autorefreshDelay`: The delay between automatic refreshes.
+- `semaphore-ci.notifications`: When to show a notification once a pipeline finishes: `off`, `failures` (default) or `all`.
 
 The API key is set with the "Semaphore CI: Set API Key" command, and kept in VS Code's secret storage (your operating system's keychain).
 

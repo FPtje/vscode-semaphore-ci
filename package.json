@@ -14,6 +14,9 @@
     "categories": [
         "Other"
     ],
+    "activationEvents": [
+        "workspaceContains:.semaphore/*.yml"
+    ],
     "main": "./dist/extension.js",
     "icon": "images/logo/icon.png",
     "contributes": {
@@ -95,11 +98,27 @@
                     "order": 0
                 },
                 "semaphore-ci.autorefreshDelay": {
-                    "markdownDescription": "Controls the time between the automatic refreshes in milliseconds. Set to 0 to disable.",
+                    "markdownDescription": "Controls the time between the automatic refreshes in milliseconds. This applies to the tree views, while they are visible, and to the build status in the status bar and the build notifications. Set to 0 to disable.",
                     "type": "number",
                     "minimum": 0,
                     "default": 5000,
                     "order": 1
+                },
+                "semaphore-ci.notifications": {
+                    "markdownDescription": "When to show a notification once a pipeline finishes on the branch shown in the Current branch view: the checked out branch, or the one picked with the Switch branch button. Stopped and canceled pipelines never show a notification.",
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "failures",
+                        "all"
+                    ],
+                    "enumDescriptions": [
+                        "Never show a notification.",
+                        "Show a notification when a pipeline fails.",
+                        "Show a notification when a pipeline fails or passes."
+                    ],
+                    "default": "failures",
+                    "order": 2
                 }
             }
         },
