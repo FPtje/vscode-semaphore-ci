@@ -13,8 +13,12 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm ci
-      - run: npx @vscode/vsce publish --oidc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vsce publish --oidc
