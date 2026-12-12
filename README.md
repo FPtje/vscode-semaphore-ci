@@ -31,7 +31,7 @@ This extension contributes the following settings:
 - `semaphore-ci.organisations`: The list of organisations that you have access to.
 - `semaphore-ci.autorefreshDelay`: The delay between automatic refreshes.
 
-There is also a setting to set the API key, but that will be stored in a file in your home/config directory. This is not stored in the settings because it is unwise to leave an API key in a place that is synchronised to a cloud and other machines.
+The API key is set with the "Semaphore CI: Set API Key" command, and kept in VS Code's secret storage (your operating system's keychain).
 
 ## Credits
 

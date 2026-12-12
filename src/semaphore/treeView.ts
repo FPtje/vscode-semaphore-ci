@@ -1,4 +1,3 @@
-import * as path from 'path';
 import * as requests from './requests';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import * as vscode from 'vscode';
@@ -395,11 +394,23 @@ function iconOrFallback(iconName: string | undefined, errorDescription: string):
     return resource(iconName);
 }
 
+/** The root of the installed extension, the folder holding the `resources` folder. */
+let extensionUri: vscode.Uri | undefined;
+
+/** Tell this module where the extension is installed, so it can find its icons. Must be called on
+ * activation, before any tree items are created. */
+export function initResources(uri: vscode.Uri) {
+    extensionUri = uri;
+}
+
 /** Helper function to define an icon path */
 function resource(iconName: string): vscode.IconPath {
-    const basePath = path.join(__filename, '..', '..', '..', 'resources');
+    if (!extensionUri) {
+        throw new Error('Tree items are created before initResources was called.');
+    }
+
     return {
-        light: vscode.Uri.file(path.join(basePath, 'light', iconName)),
-        dark: vscode.Uri.file(path.join(basePath, 'dark', iconName)),
+        light: vscode.Uri.joinPath(extensionUri, 'resources', 'light', iconName),
+        dark: vscode.Uri.joinPath(extensionUri, 'resources', 'dark', iconName),
     };
 }

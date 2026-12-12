@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import * as types from './types';
 import * as apiKey from './apiKey';
+import { log } from './log';
 
 /** Get the projects belonging to the list of organisations as configured in the settings. */
 export async function getProjects(
@@ -183,7 +184,7 @@ async function retryRequest(
         retryCount -= 1;
 
         const requestSummary = `${error.request?.method} ${error.request?.host}${error.request?.path}`;
-        console.log(
+        log().warn(
             `Request ${requestSummary} failed: ${error.message}. ` +
                 `Retrying, ${retryCount} attempts left.`,
         );

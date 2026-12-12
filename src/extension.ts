@@ -5,6 +5,7 @@ import * as apiKey from './semaphore/apiKey';
 import * as branchTreeView from './semaphore/branchTreeView';
 import * as tagsTreeView from './semaphore/tagsTreeView';
 import * as jobLogRender from './semaphore/jobLogRender';
+import { log, showErrorWithLog } from './semaphore/log';
 import * as requests from './semaphore/requests';
 import * as treeView from './semaphore/treeView';
 import * as types from './semaphore/types';
@@ -30,19 +31,19 @@ interface TreeViewRegistration {
  * configuration or the API key) replaces the entry for its id, disposing the previous one. */
 const treeViewRegistrations = new Map<string, TreeViewRegistration>();
 
-// this method is called when the extension is activated, i.e. when the view is opened
-export function activate(context: vscode.ExtensionContext) {
-    createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider);
-    createTreeView(context, 'semaphore-ci-tags', createTagsTreeProvider);
+/** Counts the calls to `createTreeView` per view id. Creating a tree view waits on network
+ * requests, so a newer call can start before an older one finishes. An older call that sees the
+ * count change gives up, so that only the newest call creates the tree view. */
+const treeViewGenerations = new Map<string, number>();
 
-    // Get the API key to register that it is set. For now, nothing needs to be done with the key
-    // itself. This will make sure that the right welcome screens are shown at the right time. The
-    // semaphore-ci.initialized is set to indicate that it is known whether the API key is set.
-    // Without this, the "Set API Key" welcome screen would flash on startup, even if the API key is
-    // set.
-    apiKey
-        .getApiKey()
-        .then(() => vscode.commands.executeCommand('setContext', 'semaphore-ci.initialized', true));
+// this method is called when the extension is activated, i.e. when the view is opened
+export async function activate(context: vscode.ExtensionContext) {
+    context.subscriptions.push(log());
+    treeView.initResources(context.extensionUri);
+
+    // Starts using the secret storage straight away, so the commands below can use the API key.
+    // The returned promise finishes once an API key from an older version has been migrated.
+    const apiKeyInitialized = apiKey.initApiKey(context);
 
     context.subscriptions.push(
         vscode.commands.registerCommand('semaphore-ci.pickBranch', pickBranch),
@@ -68,6 +69,8 @@ export function activate(context: vscode.ExtensionContext) {
             const apiKeyQuery = await vscode.window.showInputBox({
                 placeHolder: 'API Key',
                 prompt: 'Semaphore CI API key. Get from https://me.semaphoreci.com/account',
+                password: true,
+                ignoreFocusOut: true,
             });
 
             // The user canceled the input box. Keep the current API key.
@@ -80,30 +83,75 @@ export function activate(context: vscode.ExtensionContext) {
             // Both tree views depend on the API key: recreating them shows the new data when a key
             // was set, and disposes the stale views when the key was unset (in which case the
             // welcome screens are shown again).
-            await createTreeView(context, 'semaphore-ci-current-branch', createBranchTreeProvider);
-            await createTreeView(context, 'semaphore-ci-tags', createTagsTreeProvider);
+            await createAllTreeViews();
+        }),
+
+        vscode.workspace.onDidChangeConfiguration((event) => {
+            // Which projects the tree views show depends on the organisations. The refresh delay
+            // needs no handling here: the refresh loop reads it again on every iteration.
+            if (event.affectsConfiguration('semaphore-ci.organisations')) {
+                createAllTreeViews();
+            }
         }),
 
         vscode.workspace.registerTextDocumentContentProvider(
             'semaphore-ci-joblog',
             new JobLogProvider(),
         ),
+
+        // Stops the refresh loops when the extension is deactivated.
+        {
+            dispose: () => {
+                for (const viewId of Array.from(treeViewRegistrations.keys())) {
+                    disposeTreeView(viewId);
+                }
+            },
+        },
     );
+
+    await apiKeyInitialized;
+
+    // Get the API key to register that it is set. For now, nothing needs to be done with the key
+    // itself. This will make sure that the right welcome screens are shown at the right time. The
+    // semaphore-ci.initialized is set to indicate that it is known whether the API key is set.
+    // Without this, the "Set API Key" welcome screen would flash on startup, even if the API key is
+    // set.
+    await apiKey.getApiKey();
+    vscode.commands.executeCommand('setContext', 'semaphore-ci.initialized', true);
+
+    // Not awaited: creating the tree views waits on requests to Semaphore.
+    createAllTreeViews();
 }
 
 /** this method is called when the extension is deactivated */
 export function deactivate() {}
 
+/** (Re)creates both tree views, for example after the API key or the organisations changed. */
+async function createAllTreeViews() {
+    // Forget an earlier HTTP/401 error: it may have been caused by the old API key or organisations.
+    // The requests made to create the tree views will show it again if the problem remains.
+    apiKey.markApiKeyIncorrect(false);
+
+    await Promise.all([
+        createTreeView('semaphore-ci-current-branch', createBranchTreeProvider),
+        createTreeView('semaphore-ci-tags', createTagsTreeProvider),
+    ]);
+}
+
 /** Creates a tree view together with its data provider. Returns undefined when the extension is
  * not configured enough to show a tree: when there are no organisations configured, or when the
- * API key is not set. */
+ * API key is not set. Also returns undefined when the creation failed, or when a newer call for the
+ * same view id overtook this one. */
 async function createTreeView(
-    context: vscode.ExtensionContext,
     viewId: string,
     createProvider: (
         projects: Map<types.Organisation, types.Project[]>,
     ) => treeView.SemaphoreTreeProvider,
 ): Promise<treeView.SemaphoreTreeProvider | undefined> {
+    const generation = (treeViewGenerations.get(viewId) ?? 0) + 1;
+    treeViewGenerations.set(viewId, generation);
+    const isOutdated = () => treeViewGenerations.get(viewId) !== generation;
+
     // Dispose the previously created tree view for this id, if any. Whether a tree view is created
     // at all depends on the configuration and the API key, both of which may have changed since
     // the last time this function ran.
@@ -116,11 +164,25 @@ async function createTreeView(
 
     // Don't start requesting things if the API key is not set.
     const apiKeySet = await apiKey.isApiKeySet();
-    if (!apiKeySet) {
+    if (!apiKeySet || isOutdated()) {
         return;
     }
 
-    const projects = await requests.getProjects(organisations);
+    let projects: Map<types.Organisation, types.Project[]>;
+    try {
+        projects = await requests.getProjects(organisations);
+    } catch (error) {
+        log().error(
+            `Could not get the projects of organisations ${organisations.join(', ')}:`,
+            error,
+        );
+        return;
+    }
+
+    if (isOutdated()) {
+        return;
+    }
+
     const treeProvider = createProvider(projects);
 
     const view = vscode.window.createTreeView(viewId, {
@@ -134,12 +196,6 @@ async function createTreeView(
 
     // Stops the refresh loop when the tree view is recreated or the extension is deactivated.
     const cancellation = new vscode.CancellationTokenSource();
-    context.subscriptions.push({
-        dispose: () => {
-            cancellation.cancel();
-            cancellation.dispose();
-        },
-    });
     treeViewRegistrations.set(viewId, { provider: treeProvider, view, cancellation });
 
     refreshTreeLoop(treeProvider, cancellation.token);
@@ -224,7 +280,7 @@ async function getAvailableBranches(gitRepo: SimpleGit): Promise<string[]> {
 
 async function openJobLogs(jobElement: treeView.JobTreeItem) {
     if (!jobElement) {
-        console.warn(
+        log().warn(
             'open job logs button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.',
         );
         return;
@@ -247,16 +303,14 @@ async function openJobLogs(jobElement: treeView.JobTreeItem) {
         const doc = await vscode.workspace.openTextDocument(uri);
         await vscode.window.showTextDocument(doc, { preview: true });
     } catch (e) {
-        vscode.window.showErrorMessage(
-            `Failed to get job log for ${jobElement.job.name}. See the console for a detailed error message.`,
-        );
-        console.error(e);
+        log().error(`Failed to get job log for ${jobElement.job.name}:`, e);
+        showErrorWithLog(`Failed to get job log for ${jobElement.job.name}.`);
     }
 }
 
 async function stopJob(jobElement: treeView.JobTreeItem) {
     if (!jobElement) {
-        console.warn(
+        log().warn(
             'Stop job button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.',
         );
         return;
@@ -276,7 +330,7 @@ async function stopJob(jobElement: treeView.JobTreeItem) {
 
 async function rerunWorkflow(pipelineElement: treeView.PipelineTreeItem) {
     if (!pipelineElement) {
-        console.warn(
+        log().warn(
             'Rerun pipeline button pressed, but the element passed is undefined. This is a VS Code bug. Ignoring button press.',
         );
         return;
@@ -315,6 +369,7 @@ class JobLogProvider implements vscode.TextDocumentContentProvider {
                 return jobLogRender.renderJobLog(organisation, description, logs);
             })
             .catch((err) => {
+                log().error(`Failed to get the job log of job ${jobId} in ${organisation}:`, err);
                 return `Unable to get job logs for https://${organisation}.semaphoreci.com/jobs/${jobId}. The following error was thrown: ${err}`;
             });
     }
