@@ -4,6 +4,13 @@ agent:
   machine:
     type: e2-standard-2
 
+global_job_config:
+  epilogue:
+    always:
+      commands:
+        # Publish the JUnit report written by the test run, see src/test/suite/index.ts
+        - '[[ -f report.xml ]] && test-results publish report.xml'
+
 blocks:
   - name: Build
     task:
@@ -25,3 +32,10 @@ blocks:
             - pnpm run lint
             - pnpm run esbuild
             - pnpm run test
+
+after_pipeline:
+  task:
+    jobs:
+      - name: Merge reports
+        commands:
+          - test-results gen-pipeline-report
