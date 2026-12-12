@@ -4,9 +4,14 @@ import * as types from '../api/types';
 import { OPEN_VIEW_COMMAND } from '../treeView/treeViews';
 import { formatPipelineTimeperiod } from '../util/time';
 
+/** The Semaphore logo, contributed as an icon in package.json. It tells the status bar item apart
+ * from the git branch item next to it. */
+const LOGO = '$(semaphore-ci-logo)';
+
 /** What the status bar shows for a workspace folder. */
 export type FolderBuildStatus = {
-    /** Only set when there are several workspace folders, to tell their items apart. */
+    /** Only set when there are several workspace folders, to tell their items apart in the
+     * tooltip. */
     folderName: string | undefined;
     branch: string;
     /** Whether the branch was picked with the "Switch branch" button. */
@@ -25,19 +30,21 @@ export type StatusBarContent = {
 export function statusBarContent(status: FolderBuildStatus): StatusBarContent {
     const { pipeline } = status;
     const [icon, description] = describe(pipeline);
-    const label = status.folderName ? `${status.folderName} (${status.branch})` : status.branch;
 
     const branchLine = status.branchPicked
         ? `Branch \`${status.branch}\`, picked in the Semaphore CI view`
         : `Branch \`${status.branch}\``;
     const lines = [`**Semaphore CI**: ${description}`, branchLine];
+    if (status.folderName) {
+        lines.splice(1, 0, `Workspace folder \`${status.folderName}\``);
+    }
     if (pipeline) {
         lines.push(escapeMarkdown(pipeline.commit_message.split('\n')[0]));
         lines.push(formatPipelineTimeperiod(pipeline));
     }
 
     return {
-        text: `${icon} ${label}`,
+        text: `${LOGO} ${icon}`,
         tooltip: lines.join('\n\n'),
         failed:
             pipeline?.state === types.PipelineState.done &&

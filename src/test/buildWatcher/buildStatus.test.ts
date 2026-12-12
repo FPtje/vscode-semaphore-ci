@@ -97,39 +97,41 @@ suite('Build watcher', () => {
 });
 
 suite('Build status bar', () => {
-    test('Shows the state of the latest pipeline with the branch', () => {
+    test('Shows the logo and the state of the latest pipeline', () => {
         const status = { folderName: undefined, branch: 'main', branchPicked: false };
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: running('a') }).text,
-            '$(sync~spin) main',
+            '$(semaphore-ci-logo) $(sync~spin)',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: passed('a') }).text,
-            '$(pass) main',
+            '$(semaphore-ci-logo) $(pass)',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: stopped('a') }).text,
-            '$(circle-slash) main',
+            '$(semaphore-ci-logo) $(circle-slash)',
         );
         assert.strictEqual(
             statusBarContent({ ...status, pipeline: undefined }).text,
-            '$(circle-outline) main',
+            '$(semaphore-ci-logo) $(circle-outline)',
         );
 
         const failure = statusBarContent({ ...status, pipeline: failed('a') });
-        assert.strictEqual(failure.text, '$(error) main');
+        assert.strictEqual(failure.text, '$(semaphore-ci-logo) $(error)');
         assert.ok(failure.failed);
         assert.ok(!statusBarContent({ ...status, pipeline: passed('a') }).failed);
     });
 
-    test('Shows the folder name when there are several folders', () => {
+    test('The tooltip shows the folder name when there are several folders', () => {
         const content = statusBarContent({
             folderName: 'backend',
             branch: 'main',
             branchPicked: false,
             pipeline: passed('a'),
         });
-        assert.strictEqual(content.text, '$(pass) backend (main)');
+        assert.strictEqual(content.text, '$(semaphore-ci-logo) $(pass)');
+        assert.ok(content.tooltip.includes('`backend`'));
+        assert.ok(content.tooltip.includes('`main`'));
     });
 
     test('The tooltip mentions a picked branch and the first line of the commit message', () => {
