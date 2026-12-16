@@ -5,33 +5,78 @@ import * as apiKey from '../api/apiKey';
 import * as requests from '../api/requests';
 import * as types from '../api/types';
 import { log } from '../util/log';
+import { remoteUrls } from './git';
+import { configuredOrganisations, guessedOrganisations } from './organisations';
 
-/** The Semaphore projects of the configured organisations. */
+/** The Semaphore projects of the organisations of the API key. */
 export type ProjectsByOrganisation = Map<types.Organisation, types.Project[]>;
 
-/** Get the projects of the configured organisations. Gives `null` when the extension is not
- * configured enough to make requests (no organisations, or no API key), or when the request
- * failed. */
+/** Get the projects of the organisations of the API key: those in the settings, and those
+ * guessed from the sem CLI's configuration and the git remotes that the API key has access to.
+ * Gives `null` when the API key is not set, or when the request for an organisation in the
+ * settings failed.
+ *
+ * Sets the `semaphore-ci.noOrganisations` context when no organisation was found, for the welcome
+ * screen that asks for one. */
 export async function loadProjects(): Promise<ProjectsByOrganisation | null> {
-    const organisations: string[] = vscode.workspace.getConfiguration('semaphore-ci').organisations;
-    if (organisations.length === 0) {
-        return null;
-    }
+    markNoOrganisations(false);
 
     // Don't start requesting things if the API key is not set.
     if (!(await apiKey.isApiKeySet())) {
         return null;
     }
 
-    try {
-        return await requests.getProjects(organisations);
-    } catch (error) {
-        log().error(
-            `Could not get the projects of organisations ${organisations.join(', ')}:`,
-            error,
-        );
+    const configured = configuredOrganisations();
+    const [configuredProjects, guessedProjects] = await Promise.all([
+        // The organisations in the settings should all work: a failure there is shown, see
+        // `client.ts`.
+        requests.getProjects(configured).catch((error) => {
+            log().error(
+                `Could not get the projects of organisations ${configured.join(', ')}:`,
+                error,
+            );
+            return null;
+        }),
+        guessedOrganisations(configured).then(tryOrganisations),
+    ]);
+
+    if (configuredProjects === null) {
         return null;
     }
+
+    const projects = new Map([...configuredProjects, ...guessedProjects]);
+    log().info(`Semaphore organisations: ${[...projects.keys()].join(', ') || 'none'}`);
+    markNoOrganisations(projects.size === 0);
+    return projects;
+}
+
+/** Get the projects of the organisations the API key has access to, out of the given ones. */
+async function tryOrganisations(
+    organisations: types.Organisation[],
+): Promise<ProjectsByOrganisation> {
+    const results = await Promise.all(
+        organisations.map(async (organisation) => {
+            try {
+                const projects = await requests.tryGetProjects(organisation);
+                if (projects === null) {
+                    log().info(`Organisation ${organisation} is not accessible with the API key.`);
+                }
+                return [organisation, projects] as const;
+            } catch (error) {
+                log().warn(`Could not try organisation ${organisation}:`, error);
+                return [organisation, null] as const;
+            }
+        }),
+    );
+
+    return new Map(
+        results.flatMap(([organisation, projects]) => (projects ? [[organisation, projects]] : [])),
+    );
+}
+
+/** For the welcome screen that asks for an organisation. */
+function markNoOrganisations(none: boolean) {
+    vscode.commands.executeCommand('setContext', 'semaphore-ci.noOrganisations', none);
 }
 
 /** Get the Semaphore project belonging to a git repository. It looks at the remotes and tries to
@@ -41,15 +86,8 @@ export async function findProjectOfRepo(
     gitRepo: SimpleGit,
     projects: ProjectsByOrganisation,
 ): Promise<types.OrganisationProject | null> {
-    const isRepo = await gitRepo.checkIsRepo();
-    if (!isRepo) {
-        return null;
-    }
-
-    const remotes = await gitRepo.getRemotes(true);
-
-    for (const remote of remotes) {
-        const remoteUrl = remote.refs.fetch.toLowerCase();
+    for (const url of await remoteUrls(gitRepo)) {
+        const remoteUrl = url.toLowerCase();
 
         for (const [organisation, organisationProjects] of projects) {
             for (const project of organisationProjects) {

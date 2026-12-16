@@ -67,11 +67,13 @@ Also:
 
 This extension contributes the following settings:
 
-- `semaphore-ci.organisations`: The list of organisations that you have access to.
+- `semaphore-ci.organisations`: Organisations that are not found automatically. Usually this can stay empty, see below.
 - `semaphore-ci.autorefreshDelay`: The delay between automatic refreshes.
 - `semaphore-ci.notifications`: When to show a notification once a pipeline finishes: `off`, `failures` (default) or `all`.
 
-The API key is set with the "Semaphore CI: Set API Key" command, and kept in VS Code's secret storage (your operating system's keychain).
+The API key is set with the "Semaphore CI: Set API Key" command, and kept in VS Code's secret storage (your operating system's keychain). If you use the [sem CLI](https://docs.semaphore.io/reference/semaphore-cli) and have run `sem connect`, its token becomes the API key when none is set.
+
+Semaphore's API cannot list the organisations of an API key, so the extension finds them itself. It tries the owners in the git remotes of the open folders (`github.com/foo/repo` → `foo`) and the organisations the sem CLI is connected to, and keeps those the API key has access to. When your organisation has a different name, add its name or URL to the `semaphore-ci.organisations` setting.
 
 ## Credits
 

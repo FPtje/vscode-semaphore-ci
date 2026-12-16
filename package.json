@@ -90,7 +90,7 @@
             "title": "Semaphore CI",
             "properties": {
                 "semaphore-ci.organisations": {
-                    "markdownDescription": "The list of organisations your Semaphore CI account has access to. To find this, open [me.semaphoreci.com](https://me.semaphoreci.com). The organisations will be shown in the URLs. For example, if you have an organisation `foo.semaphoreci.com`, the organisation name will be `foo`.",
+                    "markdownDescription": "Semaphore organisations that are not found automatically. Most of the time, this can stay empty: the extension tries the owners in the git remotes of the open folders (`github.com/foo/repo` → `foo`) and the organisations the [sem CLI](https://docs.semaphore.io/reference/semaphore-cli) is connected to. Add an organisation by its name or URL.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -157,28 +157,23 @@
         "viewsWelcome": [
             {
                 "view": "semaphore-ci-current-branch",
-                "contents": "Get started with Semaphore CI by configuring your API key and connected organisations.\nYour API key can be found at [https://me.semaphoreci.com/account](https://me.semaphoreci.com/account).\n[Set API Key](command:semaphore-ci.setApiKey)\nSee the settings for instructions on finding the organisations:\n[Open settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
-                "when": "semaphore-ci.initialized && !semaphore-ci.apiKeySet && config.semaphore-ci.organisations == []"
+                "contents": "Get started with Semaphore CI by setting your API key.\nYour API key can be found at [https://me.semaphoreci.com/account](https://me.semaphoreci.com/account).\n[Set API Key](command:semaphore-ci.setApiKey)\nIf you use the [sem CLI](https://docs.semaphore.io/reference/semaphore-cli), its token is used automatically once you have run `sem connect`.",
+                "when": "semaphore-ci.initialized && !semaphore-ci.apiKeySet"
             },
             {
                 "view": "semaphore-ci-current-branch",
-                "contents": "Get started with Semaphore CI by configuring your API key.\nYour API key can be found at [https://me.semaphoreci.com/account](https://me.semaphoreci.com/account).\n[Set API Key](command:semaphore-ci.setApiKey)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
-                "when": "semaphore-ci.initialized && !semaphore-ci.apiKeySet && config.semaphore-ci.organisations != []"
+                "contents": "No Semaphore organisations were found for your API key. The extension tries the owners in the git remotes of the open folders, and the organisations the sem CLI is connected to. Please add your organisation to the settings, by its name or its URL (`https://foo.semaphoreci.com`):\n[Open settings](command:workbench.action.openSettings?%5B%22semaphore-ci.organisations%22%5D)",
+                "when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && semaphore-ci.noOrganisations && workspaceFolderCount != 0"
             },
             {
                 "view": "semaphore-ci-current-branch",
-                "contents": "Get started with Semaphore CI by configuring your connected organisations.\nSee the settings for instructions on finding the organisations:\n[Open settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)\nOnce the API Key and organisations are set, you can press the Refresh key at the top to refresh the view.",
-                "when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && config.semaphore-ci.organisations == []"
-            },
-            {
-                "view": "semaphore-ci-current-branch",
-                "contents": "The API key is set, but requests to semaphore return a HTTP/401 error, implying that the API key is either incorrect or does not have access to one or more of the configured organisations. Please do the following:\nReconfigure the API key:\n[Reconfigure API Key](command:semaphore-ci.setApiKey)\nVerify that all organisations in your settings are organisations that you have access to with the given API key:\n[Examine organisation settings](command:workbench.action.openSettings?%5B%22semaphoreci%22%5D)",
+                "contents": "The API key is set, but requests to Semaphore return a HTTP/401 error, implying that the API key is either incorrect or does not have access to one of the organisations in the `semaphore-ci.organisations` setting. Please do the following:\nReconfigure the API key:\n[Reconfigure API Key](command:semaphore-ci.setApiKey)\nVerify that all organisations in your settings are organisations that you have access to with the given API key:\n[Examine organisation settings](command:workbench.action.openSettings?%5B%22semaphore-ci.organisations%22%5D)",
                 "when": "semaphore-ci.initialized && semaphore-ci.apiKeyIncorrect && semaphore-ci.apiKeySet"
             },
             {
                 "view": "semaphore-ci-current-branch",
                 "contents": "You have not yet opened a folder. Please open a folder in the Explorer view.",
-                "when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && config.semaphore-ci.organisations != [] && workspaceFolderCount == 0"
+                "when": "semaphore-ci.initialized && semaphore-ci.apiKeySet && workspaceFolderCount == 0"
             }
         ],
         "menus": {
@@ -288,6 +283,7 @@
         "axios": "^1.17.0",
         "env-paths-ts": "^1.0.1",
         "format-duration": "^4.0.0",
+        "js-yaml": "^5.6.0",
         "simple-git": "^4.3.0",
         "uuid": "^14.0.0"
     }

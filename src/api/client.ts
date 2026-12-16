@@ -21,10 +21,23 @@ export function apiUrl(organisation: types.Organisation, resourceName: ResourceN
     return `https://${organisation}.semaphoreci.com/api/v1alpha/${resourceName}`;
 }
 
+export interface RequestOptions {
+    /** How often a failed request is retried. Default 10. */
+    retryAmount?: number;
+    /** Whether an HTTP/401 error marks the API key as incorrect, which shows a welcome screen
+     * saying so. Default on. Turn it off for requests that try out whether the API key has access
+     * to an organisation: there, a 401 only means that it does not. */
+    reportUnauthorized?: boolean;
+}
+
 /** GET request to the Semaphore API. */
-export async function semaphoreGet<T>(url: string, params: object = {}): Promise<AxiosResponse<T>> {
+export async function semaphoreGet<T>(
+    url: string,
+    params: object = {},
+    options: RequestOptions = {},
+): Promise<AxiosResponse<T>> {
     const headers = await authHeaders();
-    return retryRequest(() => axios.get<T>(url, { headers, params }));
+    return retryRequest(() => axios.get<T>(url, { headers, params }), options);
 }
 
 /** POST request without a body to the Semaphore API. */
@@ -45,9 +58,20 @@ export async function getUnauthenticated<T>(
     return retryRequest(() => axios.get<T>(url, { responseType }), { isApiRequest: false });
 }
 
+/** Whether a request failed with a client error (HTTP 4XX), such as 401 or 404. */
+export function isClientError(error: unknown): boolean {
+    const status = responseStatus(error);
+    return status !== undefined && status >= 400 && status < 500;
+}
+
 /** Whether a request failed with HTTP/404 */
 export function isNotFound(error: unknown): boolean {
-    return axios.isAxiosError(error) && error.response?.status === 404;
+    return responseStatus(error) === 404;
+}
+
+/** The HTTP status of a failed request, if it got a response. */
+function responseStatus(error: unknown): number | undefined {
+    return axios.isAxiosError(error) ? error.response?.status : undefined;
 }
 
 /** The body of a response as text, whatever form axios parsed it into. */
@@ -79,13 +103,15 @@ async function authHeaders(): Promise<Record<string, string>> {
  * retried, since retrying them would just produce the same error again.
  *
  * `isApiRequest` tells whether the request goes to the Semaphore API with the API key. Only then
- * does an HTTP/401 error imply that the API key is incorrect. */
+ * can an HTTP/401 error imply that the API key is incorrect, so it also decides the default of
+ * `reportUnauthorized`. */
 async function retryRequest<T>(
     runRequest: () => Promise<AxiosResponse<T>>,
     {
         retryAmount = 10,
         isApiRequest = true,
-    }: { retryAmount?: number; isApiRequest?: boolean } = {},
+        reportUnauthorized = isApiRequest,
+    }: RequestOptions & { isApiRequest?: boolean } = {},
 ): Promise<AxiosResponse<T>> {
     for (let attemptsLeft = retryAmount; ; attemptsLeft--) {
         try {
@@ -95,7 +121,7 @@ async function retryRequest<T>(
 
             // When the error is specifically 401, it is very likely that the API key is incorrect.
             // Show a welcome screen to explain that situation.
-            if (isApiRequest && error.response?.status === 401) {
+            if (reportUnauthorized && error.response?.status === 401) {
                 apiKey.markApiKeyIncorrect(true);
             }
 

@@ -5,6 +5,13 @@ All notable changes to the "semaphoreci" extension will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Organisations are found automatically: the extension tries the owners in the git remotes of the open folders, and the organisations the sem CLI is connected to (`~/.sem.yaml`). The `semaphore-ci.organisations` setting is now only needed for organisations that are not found this way, and accepts organisation URLs as well as names.
+- When no API key is set, the token of the sem CLI becomes the API key.
+
 ## [0.7.1] -- 26-12-12
 
 ### Added

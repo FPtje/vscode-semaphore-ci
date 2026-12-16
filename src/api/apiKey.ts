@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import * as envPaths from 'env-paths-ts';
 
 import { log } from '../util/log';
+import { setSemConfigEnabled, semToken } from './semCli';
 
 /** The key under which the API key is kept in VS Code's secret storage. */
 const SECRET_KEY = 'semaphore-ci.apiKey';
@@ -31,32 +32,56 @@ export async function initApiKey(context: vscode.ExtensionContext): Promise<void
     );
 
     // The integration tests run against a throwaway VS Code profile. The migration would move the
-    // developer's real API key into that profile and delete it from disk.
-    if (context.extensionMode !== vscode.ExtensionMode.Test) {
+    // developer's real API key into that profile and delete it from disk. The sem CLI's token
+    // would make the tests send requests to Semaphore.
+    if (context.extensionMode === vscode.ExtensionMode.Test) {
+        setSemConfigEnabled(false);
+    } else {
         await migrateLegacyApiKey(context.secrets);
     }
 }
 
-/** Get the API key, returns undefined if it's not set */
+/** Get the API key, returns undefined if it's not set. When it is not set, but the sem CLI is
+ * connected, its token becomes the API key. */
 export async function getApiKey(): Promise<string | undefined> {
     if (cachedApiKey === undefined) {
-        cachedApiKey = (await secretStorage().get(SECRET_KEY)) || null;
+        cachedApiKey = (await secretStorage().get(SECRET_KEY)) || (await importSemToken()) || null;
     }
 
     markApiKeySet(cachedApiKey !== null);
     return cachedApiKey ?? undefined;
 }
 
-/** Set the API key, removing it from the secret storage when unset */
+/** Set the API key, removing it from the secret storage when unset. An unset key is replaced by
+ * the token of the sem CLI, if it is connected. */
 export async function setApiKey(key: string | undefined) {
-    cachedApiKey = key || null;
-    markApiKeySet(!!key);
-
     if (key) {
         await secretStorage().store(SECRET_KEY, key);
     } else {
         await secretStorage().delete(SECRET_KEY);
     }
+
+    cachedApiKey = undefined;
+    await getApiKey();
+}
+
+/** For when the sem CLI's configuration changed: when no API key is set, look for its token
+ * again on the next use. A key that is set stays. */
+export function semConfigChanged() {
+    if (cachedApiKey === null) {
+        cachedApiKey = undefined;
+    }
+}
+
+/** Store the token of the sem CLI as the API key, so that it is remembered when the sem CLI's
+ * configuration is removed. Gives the token, or `undefined` when the sem CLI is not connected. */
+async function importSemToken(): Promise<string | undefined> {
+    const token = await semToken();
+    if (token) {
+        await secretStorage().store(SECRET_KEY, token);
+        log().info('Using the API token of the sem CLI as the API key.');
+    }
+    return token;
 }
 
 /** Whether the API key is set */

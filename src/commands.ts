@@ -92,7 +92,9 @@ function treeItemCommand<T>(
 async function setApiKey(treeViews: TreeViews) {
     const apiKeyQuery = await vscode.window.showInputBox({
         placeHolder: 'API Key',
-        prompt: 'Semaphore CI API key. Get from https://me.semaphoreci.com/account',
+        prompt:
+            'Semaphore CI API key. Get from https://me.semaphoreci.com/account. ' +
+            'Leave empty to use the token of the sem CLI, if it is connected.',
         password: true,
         ignoreFocusOut: true,
     });
@@ -106,7 +108,7 @@ async function setApiKey(treeViews: TreeViews) {
 
     // The tree views depend on the API key: recreating them shows the new data when a key was set,
     // and disposes the stale views when the key was unset (in which case the welcome screens are
-    // shown again).
+    // shown again). When no organisations were found, a welcome screen says how to add one.
     await treeViews.recreateAll();
 }
 

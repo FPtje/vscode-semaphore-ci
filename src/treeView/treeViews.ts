@@ -25,7 +25,7 @@ interface TreeViewRegistration {
 }
 
 /** Creates the tree views, keeps them refreshing, and recreates them when the API key or the
- * configured organisations change. */
+ * organisations change. */
 export class TreeViews implements vscode.Disposable {
     /** The live tree views, keyed by their view id. */
     private readonly registrations = new Map<string, TreeViewRegistration>();
@@ -37,16 +37,15 @@ export class TreeViews implements vscode.Disposable {
 
     private readonly projectsEmitter = new vscode.EventEmitter<ProjectsByOrganisation | null>();
 
-    /** Fires every time `recreateAll` loaded the projects of the configured organisations, with
+    /** Fires every time `recreateAll` loaded the projects of the organisations, with
      * `null` when the extension is not configured or the projects could not be loaded. */
     readonly onDidLoadProjects = this.projectsEmitter.event;
 
     constructor(private readonly factories: Record<string, ProviderFactory>) {}
 
     /** (Re)creates all tree views, for example after the API key or the organisations changed.
-     * Creates no tree views when the extension is not configured enough to show a tree: when
-     * there are no organisations configured, or when the API key is not set. Also creates none
-     * when loading the projects failed. */
+     * Creates no tree views when the API key is not set, or when loading the projects failed.
+     */
     async recreateAll() {
         const generation = ++this.generation;
 

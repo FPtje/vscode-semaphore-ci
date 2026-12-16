@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import * as apiKey from './api/apiKey';
+import { watchSemConfig } from './api/semCli';
 import { BuildWatcher } from './buildWatcher/buildWatcher';
 import { registerCommands } from './commands';
 import { JOB_LOG_SCHEME, JobLogProvider } from './jobLogs/jobLogProvider';
@@ -50,6 +51,14 @@ export async function activate(context: vscode.ExtensionContext) {
             if (event.affectsConfiguration('semaphore-ci.organisations')) {
                 treeViews.recreateAll();
             }
+        }),
+        // Organisations are guessed from the git remotes of the open folders.
+        vscode.workspace.onDidChangeWorkspaceFolders(() => treeViews.recreateAll()),
+        // The sem CLI's configuration holds organisations to try, and a token to use when no API
+        // key is set.
+        watchSemConfig(() => {
+            apiKey.semConfigChanged();
+            treeViews.recreateAll();
         }),
 
         jobLogProvider,

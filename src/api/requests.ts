@@ -1,11 +1,11 @@
 import { v4 as uuidv4 } from 'uuid';
 
-import { apiUrl, ResourceName, semaphoreGet, semaphorePost } from './client';
+import { apiUrl, isClientError, ResourceName, semaphoreGet, semaphorePost } from './client';
 import * as types from './types';
 
 // The Semaphore API endpoints used by the extension, except for artifacts: see `artifacts.ts`.
 
-/** Get the projects belonging to the list of organisations as configured in the settings. */
+/** Get the projects of a list of organisations. Fails when any of the requests fails. */
 export async function getProjects(
     organisations: types.Organisation[],
 ): Promise<Map<types.Organisation, types.Project[]>> {
@@ -19,6 +19,27 @@ export async function getProjects(
     );
 
     return new Map(entries);
+}
+
+/** Get the projects of an organisation that the API key may or may not have access to. Gives
+ * `null` when it does not, or when the organisation does not exist. Unlike other requests, an
+ * HTTP/401 error does not mark the API key as incorrect. */
+export async function tryGetProjects(
+    organisation: types.Organisation,
+): Promise<types.Project[] | null> {
+    try {
+        const response = await semaphoreGet<types.Project[]>(
+            apiUrl(organisation, ResourceName.projects),
+            {},
+            { retryAmount: 2, reportUnauthorized: false },
+        );
+        return response.data;
+    } catch (error) {
+        if (isClientError(error)) {
+            return null;
+        }
+        throw error;
+    }
 }
 
 /** Get the pipelines belonging to a given organisation's project and branch */

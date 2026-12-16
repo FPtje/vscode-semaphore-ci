@@ -21,6 +21,9 @@ importers:
       format-duration:
         specifier: ^4.0.0
         version: 4.0.0
+      js-yaml:
+        specifier: ^5.6.0
+        version: 5.6.0
       simple-git:
         specifier: ^4.3.0
         version: 4.3.0(supports-color@8.1.1)
