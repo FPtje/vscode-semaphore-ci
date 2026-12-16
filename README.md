@@ -2,7 +2,7 @@
 
 Connect with Semaphore CI and show your build status, right in your editor!
 
-Disclaimer: this extension is not affiliated with [Semaphore CI](https://semaphoreci.com) or the company behind it.
+Disclaimer: this extension is not affiliated with the company behind [Semaphore CI](https://semaphoreci.com).
 
 ## Features
 
